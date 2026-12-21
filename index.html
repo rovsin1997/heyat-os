@@ -1,0 +1,1785 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Həyat OS</title>
+<meta name="theme-color" content="#0E1118">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Həyat OS">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="stylesheet" href="fonts.css">
+</head>
+<body>
+<style>
+/* ============ TOKENS ============ */
+:root{
+  --bg:#F1F2EE; --surface:#FFFFFF; --surface2:#F6F7F4; --line:#E2E4DE;
+  --text:#171B26; --muted:#6B7285; --faint:#9AA0B0;
+  --gold:#A8761A; --gold-soft:rgba(168,118,26,.12);
+  --teal:#0E8A68; --teal-soft:rgba(14,138,104,.11);
+  --red:#BE4040; --red-soft:rgba(190,64,64,.10);
+  --blue:#2A6FC0; --blue-soft:rgba(42,111,192,.10);
+  --chip:#ECEEE8; --shadow:0 2px 14px rgba(20,24,38,.08);
+  --grid:#E6E8E2; --bar:#A8761A;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1118; --surface:#171B26; --surface2:#1E2331; --line:#272D3D;
+    --text:#ECEEF5; --muted:#949CB2; --faint:#636B80;
+    --gold:#E3B457; --gold-soft:rgba(227,180,87,.13);
+    --teal:#43C9A2; --teal-soft:rgba(67,201,162,.12);
+    --red:#E07070; --red-soft:rgba(224,112,112,.12);
+    --blue:#6FA7E8; --blue-soft:rgba(111,167,232,.12);
+    --chip:#232939; --shadow:0 2px 14px rgba(0,0,0,.35);
+    --grid:#232938; --bar:#E3B457;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1118; --surface:#171B26; --surface2:#1E2331; --line:#272D3D;
+  --text:#ECEEF5; --muted:#949CB2; --faint:#636B80;
+  --gold:#E3B457; --gold-soft:rgba(227,180,87,.13);
+  --teal:#43C9A2; --teal-soft:rgba(67,201,162,.12);
+  --red:#E07070; --red-soft:rgba(224,112,112,.12);
+  --blue:#6FA7E8; --blue-soft:rgba(111,167,232,.12);
+  --chip:#232939; --shadow:0 2px 14px rgba(0,0,0,.35);
+  --grid:#232938; --bar:#E3B457;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:'Rubik',-apple-system,'Segoe UI',system-ui,sans-serif;
+  font-size:15px; line-height:1.45;
+  min-height:100vh;
+}
+.num{font-family:'Unbounded','Rubik',system-ui,sans-serif; font-variant-numeric:tabular-nums}
+#app{max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;position:relative}
+button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0}
+input,select,textarea{
+  font-family:inherit;font-size:15px;color:var(--text);
+  background:var(--surface2);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;width:100%;outline:none;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+input[type=time]{min-height:42px}
+label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 5px;font-weight:500;letter-spacing:.02em}
+::placeholder{color:var(--faint)}
+
+/* ============ HEADER ============ */
+#topbar{
+  position:sticky;top:0;z-index:30;background:var(--bg);
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 8px;
+}
+.top-row{display:flex;align-items:center;gap:10px}
+.brand{font-family:'Unbounded',sans-serif;font-weight:700;font-size:15px;letter-spacing:.04em}
+.brand em{color:var(--gold);font-style:normal}
+.top-spacer{flex:1}
+.streak-chip,.lvl-chip{
+  display:flex;align-items:center;gap:5px;background:var(--surface);
+  border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;
+}
+.lvl-chip{background:var(--gold-soft);border-color:transparent;color:var(--gold)}
+.gear{width:34px;height:34px;border-radius:999px;background:var(--surface);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:16px}
+.xp-line{display:flex;align-items:center;gap:8px;margin-top:9px}
+.xp-track{flex:1;height:7px;border-radius:99px;background:var(--chip);overflow:hidden}
+.xp-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--gold),color-mix(in oklab,var(--gold),#fff 25%));transition:width .4s ease}
+.xp-cap{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ============ MAIN / CARDS ============ */
+#view{flex:1;padding:6px 16px calc(96px + env(safe-area-inset-bottom,0px))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 10px;font-size:14px;font-weight:600;letter-spacing:.01em;display:flex;align-items:center;gap:7px}
+.card h3 .r{margin-left:auto;font-size:12.5px;color:var(--gold);font-weight:600}
+.section-t{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;margin:18px 2px 8px}
+.empty{color:var(--faint);font-size:13.5px;text-align:center;padding:14px 0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+
+/* stat tiles */
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 13px}
+.tile .k{font-size:11.5px;color:var(--muted);font-weight:500;display:flex;gap:5px;align-items:center}
+.tile .v{font-size:20px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.tile .s{font-size:11px;color:var(--faint);margin-top:2px}
+.tile.warn .v{color:var(--red)} .tile.good .v{color:var(--teal)}
+
+/* hero ring */
+.hero{display:flex;gap:16px;align-items:center}
+.ring{position:relative;width:96px;height:96px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring .pc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .pc b{font-size:21px;font-family:'Unbounded',sans-serif}
+.ring .pc span{font-size:10px;color:var(--muted)}
+.hero-info{flex:1;min-width:0}
+.hero-info .hl{font-size:16px;font-weight:600;margin-bottom:3px}
+.hero-info .hs{font-size:12.5px;color:var(--muted)}
+.hero-stats{display:flex;gap:14px;margin-top:9px;font-size:12.5px;color:var(--muted)}
+.hero-stats b{color:var(--text);font-variant-numeric:tabular-nums}
+
+/* ============ TASK / HABIT ROWS ============ */
+.trow{display:flex;align-items:flex-start;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.trow:last-child{border-bottom:none}
+.cb{width:25px;height:25px;border-radius:9px;border:2px solid var(--faint);flex:none;margin-top:1px;
+  display:flex;align-items:center;justify-content:center;font-size:14px;color:transparent;transition:all .15s}
+.trow.done .cb{background:var(--teal);border-color:var(--teal);color:#fff}
+.trow.done .tn{text-decoration:line-through;color:var(--muted)}
+.tmain{flex:1;min-width:0}
+.tn{font-weight:500;font-size:14.5px;word-break:break-word}
+.tmeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:11px;color:var(--muted);align-items:center}
+.chip{background:var(--chip);border-radius:99px;padding:2px 8px;font-size:11px;font-weight:500}
+.chip.p3{background:var(--red-soft);color:var(--red)}
+.chip.p2{background:var(--gold-soft);color:var(--gold)}
+.chip.p1{background:var(--chip);color:var(--muted)}
+.chip.top{background:var(--gold-soft);color:var(--gold)}
+.xp-tag{font-size:11px;color:var(--gold);font-weight:600;white-space:nowrap}
+.trow .open{color:var(--faint);font-size:17px;padding:4px 2px}
+
+/* habit */
+.hrow{display:flex;align-items:center;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:none}
+.hstreak{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.hbar{height:5px;border-radius:99px;background:var(--chip);margin-top:6px;overflow:hidden}
+.hbar i{display:block;height:100%;background:var(--teal);border-radius:99px}
+.hrow.quit .hbar i{background:var(--blue)}
+.hweek{display:flex;gap:4px;margin-top:6px}
+.hdot{width:14px;height:14px;border-radius:5px;background:var(--chip)}
+.hdot.on{background:var(--teal)} .hdot.off{background:var(--red-soft)}
+.hdot.na{opacity:.35}
+
+/* ============ BUTTONS ============ */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  border-radius:12px;padding:11px 16px;font-weight:600;font-size:14px;
+  background:var(--gold);color:#16120A;width:100%;transition:transform .1s}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+.btn.teal{background:var(--teal);color:#06231A}
+.btn.danger{background:var(--red-soft);color:var(--red)}
+.btn.sm{padding:7px 12px;font-size:12.5px;border-radius:10px;width:auto}
+.iconbtn{width:38px;height:38px;border-radius:11px;background:var(--surface2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+.seg{display:flex;background:var(--surface2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
+.seg button{flex:1;padding:8px 4px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow);font-weight:600}
+.stepper{display:flex;align-items:center;gap:14px;justify-content:center}
+.stepper button{width:46px;height:46px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);font-size:21px;font-weight:600}
+.stepper .sv{font-size:30px;font-weight:700;font-family:'Unbounded',sans-serif;min-width:66px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* day nav */
+.daynav{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
+.daynav .dn-t{flex:1;text-align:center;font-weight:600;font-size:14.5px}
+.daynav .dn-t span{display:block;font-size:11px;color:var(--muted);font-weight:400}
+
+/* ============ TAB BAR ============ */
+#tabbar{
+  position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:40;
+  background:color-mix(in oklab,var(--surface),transparent 12%);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-top:1px solid var(--line);
+  display:flex;align-items:stretch;
+  padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 6px);
+}
+#tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;color:var(--faint);font-size:10px;font-weight:500;border-radius:12px}
+#tabbar button .ti{font-size:20px;line-height:1}
+#tabbar button.on{color:var(--gold)}
+#tabbar .fab{flex:none;width:54px;margin:0 4px}
+#tabbar .fab .fabc{width:48px;height:48px;border-radius:17px;background:var(--gold);color:#16120A;font-size:25px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;margin:-14px auto 0;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+
+/* ============ MODAL ============ */
+#modal-root{position:fixed;inset:0;z-index:60;display:none}
+#modal-root.open{display:block}
+.mback{position:absolute;inset:0;background:rgba(8,10,16,.55);backdrop-filter:blur(3px)}
+.sheet{
+  position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;
+  background:var(--surface);border-radius:22px 22px 0 0;border:1px solid var(--line);border-bottom:none;
+  max-height:88vh;display:flex;flex-direction:column;
+  animation:up .25s ease;
+}
+@keyframes up{from{transform:translate(-50%,40px);opacity:.4}to{transform:translate(-50%,0);opacity:1}}
+@media (prefers-reduced-motion: reduce){.sheet{animation:none}.xp-fill{transition:none}}
+.sheet-h{display:flex;align-items:center;padding:16px 18px 10px;gap:10px}
+.sheet-h b{font-size:16px;flex:1}
+.sheet-x{width:30px;height:30px;border-radius:99px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--muted)}
+.sheet-b{overflow-y:auto;padding:0 18px 14px;-webkit-overflow-scrolling:touch}
+.sheet-f{padding:12px 18px calc(env(safe-area-inset-bottom,0px) + 14px);border-top:1px solid var(--line);display:flex;gap:10px}
+
+/* weekday picker */
+.wdays{display:flex;gap:6px}
+.wdays button{flex:1;padding:9px 0;border-radius:10px;background:var(--surface2);border:1px solid var(--line);font-size:12px;color:var(--muted);font-weight:500}
+.wdays button.on{background:var(--gold-soft);border-color:var(--gold);color:var(--gold);font-weight:600}
+
+/* mood */
+.scale5{display:flex;gap:7px}
+.scale5 button{flex:1;padding:9px 0;border-radius:11px;background:var(--surface2);border:1px solid var(--line);font-size:19px;opacity:.5}
+.scale5 button.on{opacity:1;border-color:var(--gold);background:var(--gold-soft)}
+
+/* toast */
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:7px;align-items:center;pointer-events:none;width:92%;max-width:400px}
+.tst{background:var(--text);color:var(--bg);border-radius:13px;padding:10px 16px;font-size:13.5px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.3);
+  animation:tin .25s ease;max-width:100%;text-align:center}
+.tst.gold{background:var(--gold);color:#16120A}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+/* charts */
+.chart-wrap{overflow-x:auto}
+.chart-wrap svg{display:block}
+.axis-t{font-size:9.5px;fill:var(--faint);font-family:'Rubik',sans-serif}
+.val-t{font-size:10px;fill:var(--muted);font-family:'Rubik',sans-serif;font-weight:600}
+
+/* achievements */
+.ach-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.ach{border:1px solid var(--line);border-radius:14px;padding:11px;background:var(--surface2)}
+.ach .ai{font-size:21px}
+.ach .an{font-size:12.5px;font-weight:600;margin-top:4px}
+.ach .ad{font-size:10.5px;color:var(--muted);margin-top:2px}
+.ach.locked{opacity:.42;filter:grayscale(1)}
+.ach.unlocked{border-color:var(--gold);background:var(--gold-soft)}
+
+/* finance rows */
+.frow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.frow:last-child{border-bottom:none}
+.frow .fa{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.frow .fa.neg{color:var(--red)} .frow .fa.pos{color:var(--teal)}
+.frow .fx{color:var(--faint);padding:2px 6px}
+
+.jfield{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.jfield:last-child{border-bottom:none}
+.jfield .jl{flex:1;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.jfield input{width:86px;text-align:center;padding:7px 6px}
+.jfield .ju{font-size:11px;color:var(--faint);width:38px}
+
+.catbar{display:flex;align-items:center;gap:9px;margin:7px 0}
+.catbar .cl{width:92px;font-size:12px;color:var(--muted);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.catbar .ct{flex:1;height:14px;background:var(--chip);border-radius:6px;overflow:hidden}
+.catbar .ct i{display:block;height:100%;background:var(--bar);border-radius:6px 4px 4px 6px}
+.catbar .cv{font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:52px;text-align:right}
+
+.plist{font-size:12.5px;color:var(--muted)}
+.plist li{margin-bottom:5px}
+table.cmp{width:100%;border-collapse:collapse;font-size:13px}
+table.cmp td,table.cmp th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+table.cmp td:first-child,table.cmp th:first-child{text-align:left;color:var(--muted);font-weight:500}
+table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
+.delta-up{color:var(--teal);font-size:11px}.delta-dn{color:var(--red);font-size:11px}
+.banner{background:var(--red-soft);border:1px solid color-mix(in oklab,var(--red),transparent 60%);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13.5px;display:flex;align-items:center;gap:10px}
+.banner b{color:var(--red)}
+.note-sm{font-size:11.5px;color:var(--faint);margin-top:8px;line-height:1.5}
+.setrow{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.setrow:last-child{border-bottom:none}
+.ex-set{display:flex;gap:8px;align-items:center;margin-top:6px}
+.ex-set input{width:70px;text-align:center;padding:7px 4px}
+.pr-flag{color:var(--gold);font-size:11px;font-weight:700}
+.offline-dot{width:7px;height:7px;border-radius:99px;background:var(--red);display:inline-block;margin-right:4px}
+.online-dot{width:7px;height:7px;border-radius:99px;background:var(--teal);display:inline-block;margin-right:4px}
+</style>
+
+<div id="app">
+  <header id="topbar">
+    <div class="top-row">
+      <div class="brand">HƏYAT<em>OS</em></div>
+      <div class="top-spacer"></div>
+      <div class="streak-chip" data-act="openProfile">🔥 <span id="hdr-streak">0</span></div>
+      <div class="lvl-chip num" data-act="openProfile">Lv <span id="hdr-lvl">1</span></div>
+      <button class="gear" data-act="openSettings" aria-label="Tənzimləmələr">⚙︎</button>
+    </div>
+    <div class="xp-line">
+      <div class="xp-track"><div class="xp-fill" id="hdr-xpfill" style="width:0%"></div></div>
+      <div class="xp-cap num" id="hdr-xpcap">0/100 XP</div>
+    </div>
+  </header>
+  <main id="view"></main>
+  <nav id="tabbar">
+    <button data-tab="dash"><span class="ti">◉</span>Əsas</button>
+    <button data-tab="tasks"><span class="ti">☑︎</span>Tapşırıq</button>
+    <button class="fab" data-act="quickAdd" aria-label="Əlavə et"><span class="fabc">+</span></button>
+    <button data-tab="habits"><span class="ti">↻</span>Vərdiş</button>
+    <button data-tab="journal"><span class="ti">✎</span>Jurnal</button>
+    <button data-tab="stats"><span class="ti">▤</span>Statistika</button>
+  </nav>
+</div>
+<div id="modal-root"></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* =================================================================
+   HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
+   ================================================================= */
+
+/* ---------- utils ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v==null?'':v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2,10) + Math.random().toString(36).slice(2,6);
+const pad = n => String(n).padStart(2,'0');
+const ds = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr = () => ds(new Date());
+const parseD = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDays = (s,n) => { const d = parseD(s); d.setDate(d.getDate()+n); return ds(d); };
+const dayDiff = (a,b) => Math.round((parseD(b)-parseD(a))/86400000);
+const WD = ['B.','B.e.','Ç.a.','Çər.','C.a.','Cümə','Şən.'];
+const WD_FULL = ['Bazar','Bazar ertəsi','Çərşənbə axşamı','Çərşənbə','Cümə axşamı','Cümə','Şənbə'];
+const MONTHS = ['Yanvar','Fevral','Mart','Aprel','May','İyun','İyul','Avqust','Sentyabr','Oktyabr','Noyabr','Dekabr'];
+const fmtDate = s => { const d = parseD(s); return d.getDate()+' '+MONTHS[d.getMonth()]+', '+WD_FULL[d.getDay()]; };
+const fmtShort = s => { const d = parseD(s); return d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3); };
+const fmtMoney = v => (Math.round(v*100)/100).toLocaleString('az') + ' ' + (S.settings.currency||'₼');
+const fmtMin = m => { m = Math.round(m||0); const h = Math.floor(m/60); return h ? h+' s '+(m%60?m%60+' dəq':'') : m+' dəq'; };
+const weekStart = s => { const d = parseD(s); const wd = (d.getDay()+6)%7; d.setDate(d.getDate()-wd); return ds(d); };
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+const CATS = [
+  {id:'sport', n:'İdman', i:'🏋️'}, {id:'work', n:'İş', i:'💼'}, {id:'edu', n:'Təhsil', i:'📚'},
+  {id:'health', n:'Sağlamlıq', i:'🫀'}, {id:'self', n:'Şəxsi inkişaf', i:'🌱'},
+  {id:'money', n:'Maliyyə', i:'💰'}, {id:'other', n:'Digər', i:'📌'}
+];
+const catOf = id => CATS.find(c => c.id===id) || CATS[6];
+const EXP_CATS = ['Yemək','Nəqliyyat','Əyləncə','Geyim','Kommunal','Sağlamlıq','Siqaret','Texnika','Hədiyyə','Digər'];
+const MOODS = ['😞','😕','😐','🙂','😄'];
+
+/* ---------- default state ---------- */
+function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
+function defTasks(){ return {items:[], updatedAt:0}; }
+function defHabits(){ return {items:[], updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, customMetrics:[], theme:'system', updatedAt:0}; }
+function blankDay(){ return {exp:[], inc:[], workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
+
+let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
+
+/* ---------- persistence: localStorage + cloud db ---------- */
+const LSKEY = 'lifeos-v1';
+let db = null, userId = null, online = false;
+const dirty = new Set();
+let syncTimer = null;
+
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(LSKEY);
+    if(!raw) return;
+    const d = JSON.parse(raw);
+    if(d && d.profile){ S = Object.assign(S, d); S.logs = d.logs||{}; }
+  }catch(e){}
+}
+function saveLocal(){
+  try{ localStorage.setItem(LSKEY, JSON.stringify(S)); }catch(e){}
+}
+function touch(key){
+  const now = Date.now();
+  if(key==='profile') S.profile.updatedAt = now;
+  else if(key==='tasks') S.tasks.updatedAt = now;
+  else if(key==='habits') S.habits.updatedAt = now;
+  else if(key==='settings') S.settings.updatedAt = now;
+  else if(key.startsWith('log-')){ const ym = key.slice(4); if(S.logs[ym]) S.logs[ym].updatedAt = now; }
+  dirty.add(key);
+  saveLocal();
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(flushSync, 1500);
+}
+function docRef(key){
+  if(key.startsWith('log-')) return db.doc('data/users/'+userId+'/'+key);
+  return db.doc('data/users/'+userId+'/'+key);
+}
+function docData(key){
+  if(key==='profile') return S.profile;
+  if(key==='tasks') return S.tasks;
+  if(key==='habits') return S.habits;
+  if(key==='settings') return S.settings;
+  if(key.startsWith('log-')) return S.logs[key.slice(4)];
+  return null;
+}
+let flushing = false;
+async function flushSync(){
+  if(!db || !userId || flushing) return;
+  flushing = true;
+  try{
+    const keys = Array.from(dirty);
+    for(const k of keys){
+      const data = docData(k);
+      if(!data) { dirty.delete(k); continue; }
+      try{ await docRef(k).set(JSON.parse(JSON.stringify(data))); dirty.delete(k); }
+      catch(e){ /* retried on next touch */ }
+    }
+  } finally { flushing = false; renderHeader(); }
+}
+async function ensureMonth(ym){
+  if(S.logs[ym]) return S.logs[ym];
+  S.logs[ym] = {days:{}, updatedAt:0};
+  if(db && userId){
+    try{
+      const snap = await docRef('log-'+ym).get();
+      if(snap.exists) S.logs[ym] = snap.data();
+    }catch(e){}
+  }
+  return S.logs[ym];
+}
+function getDay(dateStr, create){
+  const ym = dateStr.slice(0,7);
+  if(!S.logs[ym]) S.logs[ym] = {days:{}, updatedAt:0};
+  let d = S.logs[ym].days[dateStr];
+  if(!d && create){ d = blankDay(); S.logs[ym].days[dateStr] = d; }
+  return d || null;
+}
+function dayKey(dateStr){ return 'log-'+dateStr.slice(0,7); }
+
+/* ---------- XP engine ---------- */
+function levelInfo(xp){
+  let lvl = 1, acc = 0, need = 100;
+  while(xp >= acc + need && lvl < 200){ acc += need; lvl++; need = 100 + (lvl-1)*60; }
+  return {lvl, cur: xp-acc, need, pct: clamp((xp-acc)/need, 0, 1)};
+}
+function histEntry(date){
+  if(!S.profile.xpHistory[date]) S.profile.xpHistory[date] = {e:0, l:0, t:0};
+  return S.profile.xpHistory[date];
+}
+function pruneHistory(){
+  const cutoff = addDays(todayStr(), -120);
+  for(const k of Object.keys(S.profile.xpHistory)) if(k < cutoff) delete S.profile.xpHistory[k];
+  if(S.profile.penaltyLog.length > 80) S.profile.penaltyLog = S.profile.penaltyLog.slice(-80);
+}
+function gainXP(amount, reason, date, isTask){
+  amount = Math.round(amount);
+  if(amount === 0) return 0;
+  const d = date || todayStr();
+  const h = histEntry(d);
+  if(amount > 0){
+    S.profile.xp += amount; S.profile.totalEarned += amount;
+    h.e += amount; if(isTask) h.t += amount;
+  } else {
+    S.profile.xp = Math.max(0, S.profile.xp + amount);
+    h.l += -amount;
+  }
+  touch('profile');
+  if(reason) toast((amount>0?'+':'')+amount+' XP · '+reason, amount>0);
+  checkAchievements();
+  renderHeader();
+  return amount;
+}
+function taskXP(t, forDate){
+  const prioXP = {1:10, 2:20, 3:35}[t.prio||2] || 20;
+  const durBonus = Math.min(Math.floor((t.dur||0)/30)*5, 20);
+  let xp = prioXP + durBonus;
+  if(t.top3) xp = Math.round(xp*1.5);
+  return xp;
+}
+function awardTaskXP(t, dateStr){
+  let xp = taskXP(t);
+  const notes = [];
+  // anti-farm: created & completed within 5 min
+  if(t.repeat==='none' && t.createdAt && (Date.now() - t.createdAt) < 5*60*1000){ xp = Math.round(xp*0.5); notes.push('tez tamamlama −50%'); }
+  // carried task gives 70%
+  if(t.repeat==='none' && (t.carried||0) > 0){ xp = Math.round(xp*0.7); }
+  // daily soft cap from tasks
+  const h = histEntry(todayStr());
+  if(h.t >= 150){ xp = Math.round(xp*0.3); notes.push('gündəlik limit −70%'); }
+  xp = Math.max(1, xp);
+  gainXP(xp, 'Tapşırıq: '+t.name.slice(0,22) + (notes.length ? ' ('+notes.join(', ')+')' : ''), todayStr(), true);
+  return xp;
+}
+
+/* ---------- tasks ---------- */
+function taskDueOn(t, dateStr){
+  if(t.repeat === 'none') return t.date === dateStr;
+  const start = t.date || (t.createdAt ? ds(new Date(t.createdAt)) : todayStr());
+  if(dateStr < start) return false;
+  if(t.endDate && dateStr > t.endDate) return false;
+  const d = parseD(dateStr);
+  if(t.repeat === 'daily') return true;
+  if(t.repeat === 'weekly') return (t.days||[]).includes(d.getDay());
+  if(t.repeat === 'monthly') return d.getDate() === parseD(start).getDate();
+  return false;
+}
+function tasksForDate(dateStr){
+  return S.tasks.items.filter(t => taskDueOn(t, dateStr));
+}
+function isTaskDone(t, dateStr){
+  if(t.repeat === 'none') return !!t.done;
+  return !!(t.doneDates && t.doneDates[dateStr]);
+}
+function isTaskExcused(t, dateStr){
+  if(t.repeat === 'none') return !!t.excuse;
+  return !!(t.excuses && t.excuses[dateStr]);
+}
+function toggleTask(id, dateStr){
+  const t = S.tasks.items.find(x => x.id === id); if(!t) return;
+  const today = todayStr();
+  if(t.repeat === 'none'){
+    if(!t.done){
+      t.done = true; t.doneAt = Date.now(); t.doneOn = today;
+      t.xpGot = awardTaskXP(t, dateStr);
+      S.profile.counters.tasksDone++;
+    } else {
+      // undo only same day
+      if(t.doneOn === today && t.xpGot){ gainXP(-t.xpGot, 'Geri alındı'); S.profile.counters.tasksDone = Math.max(0, S.profile.counters.tasksDone-1); }
+      t.done = false; t.doneAt = null; t.doneOn = null; t.xpGot = 0;
+    }
+  } else {
+    t.doneDates = t.doneDates || {};
+    if(!t.doneDates[dateStr]){
+      const xp = awardTaskXP(t, dateStr);
+      t.doneDates[dateStr] = xp;
+      S.profile.counters.tasksDone++;
+    } else {
+      if(dateStr === today){ gainXP(-t.doneDates[dateStr], 'Geri alındı'); S.profile.counters.tasksDone = Math.max(0, S.profile.counters.tasksDone-1); }
+      delete t.doneDates[dateStr];
+    }
+  }
+  touch('tasks'); touch('profile');
+  render();
+}
+function penaltyFor(t){
+  if(t.pen != null && t.pen !== '') return Number(t.pen)||0;
+  return {1:5, 2:10, 3:20}[t.prio||2] || 10;
+}
+function countDoneOn(dateStr){
+  let n = 0;
+  for(const t of S.tasks.items){
+    if(t.repeat === 'none'){ if(t.done && t.doneOn === dateStr) n++; }
+    else if(t.doneDates && t.doneDates[dateStr]) n++;
+  }
+  return n;
+}
+
+/* ---------- habits ---------- */
+function habitDueOn(h, dateStr){
+  const start = h.createdOn || todayStr();
+  if(dateStr < start) return false;
+  const d = parseD(dateStr);
+  if(h.freq === 'daily') return true;
+  if(h.freq === 'custom') return (h.days||[]).includes(d.getDay());
+  if(h.freq === 'weekly') return true; // weekly target counted per week
+  return true;
+}
+function habitDone(h, dateStr){ return !!(h.log && h.log[dateStr]); }
+function toggleHabit(id, dateStr){
+  const h = S.habits.items.find(x => x.id === id); if(!h) return;
+  h.log = h.log || {};
+  const today = todayStr();
+  if(!h.log[dateStr]){
+    h.log[dateStr] = true;
+    S.profile.counters.habitTicks++;
+    const st = habitStreak(h);
+    let xp = h.type === 'quit' ? 12 : 10;
+    let msg = (h.type==='quit' ? 'Təmiz gün: ' : 'Vərdiş: ') + h.name.slice(0,22);
+    if(st > 0 && st % 7 === 0){ xp += 15; msg += ' · '+st+' gün seriya! 🔥'; }
+    gainXP(xp, msg);
+  } else {
+    if(dateStr === today){ delete h.log[dateStr]; gainXP(-10, 'Geri alındı'); }
+    else delete h.log[dateStr];
+  }
+  touch('habits');
+  render();
+}
+function habitStreak(h){
+  let st = 0; let d = todayStr();
+  // today counts if done; if not done yet today, start from yesterday
+  if(!habitDone(h, d)) d = addDays(d, -1);
+  let guard = 0;
+  while(guard++ < 400){
+    if(d < (h.createdOn||'0')) break;
+    if(habitDueOn(h, d)){
+      if(habitDone(h, d)) st++;
+      else break;
+    }
+    d = addDays(d, -1);
+  }
+  return st;
+}
+function habitRate(h, days){
+  let due = 0, done = 0;
+  for(let i = 0; i < days; i++){
+    const d = addDays(todayStr(), -i);
+    if(d < (h.createdOn||'0')) break;
+    if(habitDueOn(h, d)){ due++; if(habitDone(h, d)) done++; }
+  }
+  return due ? Math.round(done/due*100) : 0;
+}
+
+/* ---------- day completion & past-day processing ---------- */
+function dayCompletion(dateStr){
+  const tasks = tasksForDate(dateStr);
+  const habits = S.habits.items.filter(h => habitDueOn(h, dateStr));
+  const total = tasks.length + habits.length;
+  let done = tasks.filter(t => isTaskDone(t, dateStr) || isTaskExcused(t, dateStr)).length
+           + habits.filter(h => habitDone(h, dateStr)).length;
+  return {total, done, pct: total ? done/total : 0};
+}
+function processPastDays(){
+  const today = todayStr();
+  const p = S.profile;
+  if(!p.lastProcessedDay){ p.lastProcessedDay = addDays(today,-1); touch('profile'); return; }
+  if(p.lastProcessedDay >= addDays(today,-1)) return;
+  let d = addDays(p.lastProcessedDay, 1);
+  let changed = false;
+  let guard = 0;
+  while(d < today && guard++ < 120){
+    // missed tasks -> pending review
+    for(const t of tasksForDate(d)){
+      if(!isTaskDone(t, d) && !isTaskExcused(t, d)){
+        if(!p.pendingReview.some(x => x.id === t.id && x.date === d))
+          p.pendingReview.push({id:t.id, date:d, name:t.name, pen:penaltyFor(t), rep:t.repeat!=='none'});
+      }
+    }
+    // discipline streak
+    const c = dayCompletion(d);
+    if(c.total > 0){
+      if(c.pct >= 0.8){
+        p.streak.cur++;
+        p.streak.best = Math.max(p.streak.best, p.streak.cur);
+        const bonus = 10 + Math.min(p.streak.cur, 20);
+        const h = histEntry(d); h.e += bonus; p.xp += bonus; p.totalEarned += bonus;
+        // recovery: yesterday had losses -> regain half
+        const yh = p.xpHistory[addDays(d,-1)];
+        if(yh && yh.l > 0){ const back = Math.round(yh.l/2); p.xp += back; p.totalEarned += back; h.e += back; }
+      } else {
+        p.streak.cur = 0;
+      }
+    }
+    changed = true;
+    d = addDays(d, 1);
+  }
+  p.lastProcessedDay = addDays(today, -1);
+  pruneHistory();
+  if(changed){ touch('profile'); checkAchievements(); }
+}
+function resolveReview(idx, action){
+  const p = S.profile;
+  const item = p.pendingReview[idx]; if(!item) return;
+  const t = S.tasks.items.find(x => x.id === item.id);
+  if(action === 'pen'){
+    const h = histEntry(item.date);
+    h.l += item.pen;
+    S.profile.xp = Math.max(0, S.profile.xp - item.pen);
+    p.penaltyLog.push({date:item.date, name:item.name, xp:item.pen, excused:false});
+    toast('−'+item.pen+' XP · '+item.name.slice(0,24), false);
+  } else if(action === 'excuse'){
+    const reason = ($('#rv-reason') && $('#rv-reason').value.trim()) || 'üzrlü səbəb';
+    if(t){
+      if(t.repeat === 'none') t.excuse = reason;
+      else { t.excuses = t.excuses||{}; t.excuses[item.date] = reason; }
+      touch('tasks');
+    }
+    p.penaltyLog.push({date:item.date, name:item.name, xp:0, excused:true, reason});
+  } else if(action === 'carry'){
+    if(t && t.repeat === 'none'){ t.date = todayStr(); t.carried = (t.carried||0)+1; t.excuse = null; touch('tasks'); }
+  }
+  p.pendingReview.splice(idx,1);
+  touch('profile');
+  if(p.pendingReview.length) openReview(); else { closeModal(); render(); }
+}
+
+/* ---------- achievements ---------- */
+const ACH = [
+  {id:'lvl3',  i:'🥉', n:'Yeni başlayan', d:'3-cü səviyyəyə çat', f:()=>levelInfo(S.profile.xp).lvl>=3},
+  {id:'lvl5',  i:'🥈', n:'Yüksələn', d:'5-ci səviyyəyə çat', f:()=>levelInfo(S.profile.xp).lvl>=5},
+  {id:'lvl10', i:'🥇', n:'Döyüşçü', d:'10-cu səviyyəyə çat', f:()=>levelInfo(S.profile.xp).lvl>=10},
+  {id:'lvl20', i:'👑', n:'Usta', d:'20-ci səviyyəyə çat', f:()=>levelInfo(S.profile.xp).lvl>=20},
+  {id:'st3',   i:'🔥', n:'Qığılcım', d:'3 gün intizam seriyası', f:()=>S.profile.streak.best>=3},
+  {id:'st7',   i:'🔥', n:'Alov', d:'7 gün intizam seriyası', f:()=>S.profile.streak.best>=7},
+  {id:'st21',  i:'🌋', n:'Vulkan', d:'21 gün intizam seriyası', f:()=>S.profile.streak.best>=21},
+  {id:'st66',  i:'💎', n:'Polad iradə', d:'66 gün intizam seriyası', f:()=>S.profile.streak.best>=66},
+  {id:'t10',   i:'☑️', n:'İcraçı', d:'10 tapşırıq tamamla', f:()=>S.profile.counters.tasksDone>=10},
+  {id:'t100',  i:'🚀', n:'Maşın', d:'100 tapşırıq tamamla', f:()=>S.profile.counters.tasksDone>=100},
+  {id:'t500',  i:'🏆', n:'Əfsanə', d:'500 tapşırıq tamamla', f:()=>S.profile.counters.tasksDone>=500},
+  {id:'smk1',  i:'🚭', n:'İlk addım', d:'1 siqaretsiz gün', f:()=>smokeFreeDays()>=1},
+  {id:'smk7',  i:'🫁', n:'Təmiz həftə', d:'7 siqaretsiz gün', f:()=>smokeFreeDays()>=7},
+  {id:'smk30', i:'🌬️', n:'Azad nəfəs', d:'30 siqaretsiz gün', f:()=>smokeFreeDays()>=30},
+  {id:'gym1',  i:'🏋️', n:'Zala salam', d:'İlk məşqini qeyd et', f:()=>S.profile.counters.workouts>=1},
+  {id:'gym20', i:'💪', n:'Dəmir dostu', d:'20 məşq qeyd et', f:()=>S.profile.counters.workouts>=20},
+  {id:'rd100', i:'📖', n:'Oxucu', d:'100 səhifə oxu', f:()=>S.profile.counters.pages>=100},
+  {id:'rd1k',  i:'📚', n:'Kitab qurdu', d:'1000 səhifə oxu', f:()=>S.profile.counters.pages>=1000},
+  {id:'hb50',  i:'↻', n:'Vərdiş ustası', d:'50 vərdiş qeydi', f:()=>S.profile.counters.habitTicks>=50},
+  {id:'xp1k',  i:'⭐', n:'Ulduz', d:'Cəmi 1000 XP qazan', f:()=>S.profile.totalEarned>=1000},
+];
+function checkAchievements(){
+  let newly = [];
+  for(const a of ACH){
+    if(!S.profile.achievements[a.id] && a.f()){
+      S.profile.achievements[a.id] = todayStr();
+      newly.push(a);
+    }
+  }
+  if(newly.length){
+    touch('profile');
+    newly.forEach(a => toast('🏆 Nailiyyət: '+a.n+'!', true));
+  }
+}
+
+/* ---------- smoke ---------- */
+function smokeFreeDays(){
+  // last date with cigs>0
+  let last = null, anyLog = false;
+  for(const ym of Object.keys(S.logs)){
+    const days = S.logs[ym].days || {};
+    for(const d of Object.keys(days)){
+      if(days[d].cigs != null){ anyLog = true; if(days[d].cigs > 0 && (!last || d > last)) last = d; }
+    }
+  }
+  if(!anyLog) return 0;
+  if(!last) return Math.max(0, dayDiff(S.profile.firstDay, todayStr()));
+  return Math.max(0, dayDiff(last, todayStr()));
+}
+
+/* ---------- journal XP ---------- */
+function journalXP(dateStr, key){
+  if(dateStr !== todayStr()) return;
+  const day = getDay(dateStr, true);
+  if(day.xpLogged[key]) return;
+  if(Object.keys(day.xpLogged).length >= 5) { day.xpLogged[key] = 1; return; }
+  day.xpLogged[key] = 1;
+  gainXP(2, 'Jurnal qeydi');
+  touch(dayKey(dateStr));
+}
+
+/* ---------- toast ---------- */
+function toast(msg, gold){
+  const el = document.createElement('div');
+  el.className = 'tst' + (gold ? ' gold' : '');
+  el.textContent = msg;
+  $('#toast').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(()=>el.remove(), 320); }, 2400);
+}
+
+/* ---------- modal ---------- */
+function openModal(title, body, foot){
+  $('#modal-root').innerHTML =
+    '<div class="mback" data-act="closeModal"></div>' +
+    '<div class="sheet" role="dialog" aria-label="'+esc(title)+'">' +
+      '<div class="sheet-h"><b>'+esc(title)+'</b><button class="sheet-x" data-act="closeModal">✕</button></div>' +
+      '<div class="sheet-b">'+body+'</div>' +
+      (foot ? '<div class="sheet-f">'+foot+'</div>' : '') +
+    '</div>';
+  $('#modal-root').classList.add('open');
+}
+function openModalRaw(title, body, foot){
+  $('#modal-root').innerHTML =
+    '<div class="mback" data-act="closeModal"></div>' +
+    '<div class="sheet" role="dialog">' +
+      '<div class="sheet-h"><b>'+title+'</b><button class="sheet-x" data-act="closeModal">✕</button></div>' +
+      '<div class="sheet-b">'+body+'</div>' +
+      (foot ? '<div class="sheet-f">'+foot+'</div>' : '') +
+    '</div>';
+  $('#modal-root').classList.add('open');
+}
+function closeModal(){ $('#modal-root').classList.remove('open'); $('#modal-root').innerHTML=''; }
+
+/* ---------- charts (SVG) ---------- */
+function svgBars(vals, labels, opts){
+  opts = opts || {};
+  const H = opts.h || 130, padB = 18, padT = 16;
+  const n = vals.length;
+  const W = Math.max(n*30, 280);
+  const max = Math.max(...vals, opts.min||1);
+  const bw = Math.min(18, (W-10)/n*0.6);
+  const step = (W-10)/n;
+  let s = '<svg width="100%" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet" style="min-width:'+Math.min(W,440)+'px">';
+  s += '<line x1="4" y1="'+(H-padB)+'" x2="'+(W-4)+'" y2="'+(H-padB)+'" stroke="var(--grid)" stroke-width="1"/>';
+  const showVals = n <= 9;
+  for(let i=0;i<n;i++){
+    const v = vals[i];
+    const bh = max ? (v/max)*(H-padB-padT) : 0;
+    const x = 5 + i*step + (step-bw)/2;
+    const y = H-padB-bh;
+    s += '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(bh,1).toFixed(1)+'" rx="3" fill="'+(opts.color||'var(--bar)')+'" opacity="'+(v===0?0.25:0.92)+'"><title>'+esc(labels[i])+': '+esc(opts.fmt?opts.fmt(v):v)+'</title></rect>';
+    if(showVals && v>0) s += '<text class="val-t" x="'+(x+bw/2).toFixed(1)+'" y="'+(y-4).toFixed(1)+'" text-anchor="middle">'+esc(opts.fmt?opts.fmt(v):v)+'</text>';
+    if(n<=16 || i%2===0) s += '<text class="axis-t" x="'+(x+bw/2).toFixed(1)+'" y="'+(H-5)+'" text-anchor="middle">'+esc(labels[i])+'</text>';
+  }
+  s += '</svg>';
+  return '<div class="chart-wrap">'+s+'</div>';
+}
+function svgLine(vals, labels, opts){
+  opts = opts || {};
+  const H = opts.h || 120, padB = 18, padT = 12, padX = 8;
+  const n = vals.length;
+  const W = Math.max(n*28, 280);
+  const max = Math.max(...vals, opts.min||1);
+  const pts = vals.map((v,i) => {
+    const x = padX + i*((W-2*padX)/(n-1||1));
+    const y = H-padB - (max ? (v/max)*(H-padB-padT) : 0);
+    return [x,y];
+  });
+  let s = '<svg width="100%" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet" style="min-width:'+Math.min(W,440)+'px">';
+  s += '<line x1="4" y1="'+(H-padB)+'" x2="'+(W-4)+'" y2="'+(H-padB)+'" stroke="var(--grid)" stroke-width="1"/>';
+  const path = pts.map((p,i)=> (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area = path + ' L'+pts[pts.length-1][0].toFixed(1)+' '+(H-padB)+' L'+pts[0][0].toFixed(1)+' '+(H-padB)+' Z';
+  s += '<path d="'+area+'" fill="'+(opts.color||'var(--bar)')+'" opacity="0.12"/>';
+  s += '<path d="'+path+'" fill="none" stroke="'+(opts.color||'var(--bar)')+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  pts.forEach((p,i)=>{
+    const last = i === n-1;
+    s += '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+(last?4:2.4)+'" fill="'+(opts.color||'var(--bar)')+'"'+(last?' stroke="var(--surface)" stroke-width="1.6"':'')+'><title>'+esc(labels[i])+': '+esc(opts.fmt?opts.fmt(vals[i]):vals[i])+'</title></circle>';
+    if(n<=16 || i%2===0) s += '<text class="axis-t" x="'+p[0].toFixed(1)+'" y="'+(H-5)+'" text-anchor="middle">'+esc(labels[i])+'</text>';
+  });
+  if(n>0) s += '<text class="val-t" x="'+pts[n-1][0].toFixed(1)+'" y="'+(pts[n-1][1]-8).toFixed(1)+'" text-anchor="middle">'+esc(opts.fmt?opts.fmt(vals[n-1]):vals[n-1])+'</text>';
+  s += '</svg>';
+  return '<div class="chart-wrap">'+s+'</div>';
+}
+
+/* ---------- series helpers ---------- */
+function lastNDays(n){
+  const out = [];
+  for(let i=n-1;i>=0;i--) out.push(addDays(todayStr(),-i));
+  return out;
+}
+function daySpend(d){
+  const day = getDay(d);
+  return day ? (day.exp||[]).reduce((s,e)=>s+(Number(e.a)||0),0) : 0;
+}
+function sleepHours(day){
+  if(!day || !day.sleep || !day.sleep.bed || !day.sleep.wake) return 0;
+  const [bh,bm] = day.sleep.bed.split(':').map(Number);
+  const [wh,wm] = day.sleep.wake.split(':').map(Number);
+  let mins = (wh*60+wm) - (bh*60+bm);
+  if(mins <= 0) mins += 24*60;
+  return Math.round(mins/6)/10;
+}
+
+/* =================================================================
+   VIEWS
+   ================================================================= */
+let route = 'dash';
+let taskDate = todayStr();
+let journalDate = todayStr();
+
+function render(){
+  const v = $('#view');
+  if(route==='dash') v.innerHTML = vDash();
+  else if(route==='tasks') v.innerHTML = vTasks();
+  else if(route==='habits') v.innerHTML = vHabits();
+  else if(route==='journal') v.innerHTML = vJournal();
+  else if(route==='stats') v.innerHTML = vStats();
+  else if(route==='plan') v.innerHTML = vPlan();
+  document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab===route));
+  renderHeader();
+}
+function renderHeader(){
+  const li = levelInfo(S.profile.xp);
+  $('#hdr-lvl').textContent = li.lvl;
+  $('#hdr-streak').textContent = S.profile.streak.cur;
+  $('#hdr-xpfill').style.width = (li.pct*100).toFixed(1)+'%';
+  $('#hdr-xpcap').textContent = li.cur+'/'+li.need+' XP';
+}
+
+/* ---------- DASHBOARD ---------- */
+function vDash(){
+  const today = todayStr();
+  const comp = dayCompletion(today);
+  const li = levelInfo(S.profile.xp);
+  const day = getDay(today) || blankDay();
+  const h = S.profile.xpHistory[today] || {e:0,l:0};
+  const spend = daySpend(today);
+  const tasks = tasksForDate(today).sort(sortTasks);
+  const habits = S.habits.items.filter(x => habitDueOn(x, today));
+  const tomorrow = addDays(today,1);
+  const tmrTasks = tasksForDate(tomorrow);
+  const pct = Math.round(comp.pct*100);
+  const circ = 2*Math.PI*42;
+  const sfd = smokeFreeDays();
+  const wk = sleepHours(getDay(addDays(today,0))) || sleepHours(getDay(addDays(today,-1)));
+
+  let html = '';
+  if(S.profile.pendingReview.length){
+    html += '<div class="banner" data-act="openReview">⚠️ <div><b>'+S.profile.pendingReview.length+' buraxılmış tapşırıq</b> nəzərdən keçirilməlidir — toxun</div></div>';
+  }
+  html += '<div class="card"><div class="hero">'+
+    '<div class="ring"><svg width="96" height="96" viewBox="0 0 96 96">'+
+      '<circle cx="48" cy="48" r="42" fill="none" stroke="var(--chip)" stroke-width="8"/>'+
+      '<circle cx="48" cy="48" r="42" fill="none" stroke="var(--teal)" stroke-width="8" stroke-linecap="round" stroke-dasharray="'+circ.toFixed(1)+'" stroke-dashoffset="'+(circ*(1-comp.pct)).toFixed(1)+'"/>'+
+    '</svg><div class="pc"><b class="num">'+pct+'%</b><span>bu gün</span></div></div>'+
+    '<div class="hero-info">'+
+      '<div class="hl">'+greet()+'</div>'+
+      '<div class="hs">'+fmtDate(today)+'</div>'+
+      '<div class="hero-stats">'+
+        '<div>✅ <b>'+comp.done+'/'+comp.total+'</b></div>'+
+        '<div>⭐ <b>'+h.e+'</b> XP'+(h.l?' <span style="color:var(--red)">−'+h.l+'</span>':'')+'</div>'+
+        '<div>🔥 <b>'+S.profile.streak.cur+'</b></div>'+
+      '</div>'+
+    '</div></div></div>';
+
+  html += '<div class="row3">'+
+    tile('💸 Xərc', spend>0?fmtMoney(spend):'0 '+S.settings.currency, '', spend>0?'':'good')+
+    tile('🚬 Siqaret', day.cigs==null?'—':day.cigs, sfd>0?sfd+' gün təmiz':'', day.cigs>(S.settings.cigLimit||10)?'warn':(day.cigs===0?'good':''))+
+    tile('💧 Su', (day.water||0)>=1000?((day.water/1000).toFixed(1)+' L'):((day.water||0)+' ml'), 'hədəf '+((S.settings.waterGoal||2000)/1000)+' L', (day.water||0)>=(S.settings.waterGoal||2000)?'good':'')+
+  '</div>';
+  html += '<div class="row3" style="margin-top:10px">'+
+    tile('😴 Yuxu', wk?wk+' s':'—','', wk>=7?'good':'')+
+    tile('🏋️ Məşq', day.workout?'✓ '+fmtMin(day.workout.dur):'—','', day.workout?'good':'')+
+    tile('📖 Oxu', (day.pages||0)+' səh','','')+
+  '</div>';
+
+  // tasks today
+  html += '<div class="section-t">Bugünkü tapşırıqlar</div><div class="card">';
+  if(!tasks.length) html += '<div class="empty">Bu gün üçün tapşırıq yoxdur.<br><button class="btn sm" style="margin-top:8px" data-act="newTask">+ Tapşırıq əlavə et</button></div>';
+  else html += tasks.slice(0,6).map(t => taskRow(t, today)).join('') +
+    (tasks.length>6 ? '<button class="btn ghost sm" style="margin-top:8px" data-act="goTasks">Hamısı ('+tasks.length+') →</button>' : '');
+  html += '</div>';
+
+  // habits today
+  if(habits.length){
+    html += '<div class="section-t">Bugünkü vərdişlər</div><div class="card">';
+    html += habits.map(x => habitRowMini(x, today)).join('');
+    html += '</div>';
+  }
+
+  // tomorrow preview
+  html += '<div class="section-t">Sabah</div><div class="card">';
+  const tday = getDay(tomorrow);
+  if(tday && tday.goals) html += '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">🎯 '+esc(tday.goals)+'</div>';
+  if(tmrTasks.length) html += tmrTasks.sort(sortTasks).slice(0,4).map(t =>
+    '<div class="trow"><div class="tmain"><div class="tn">'+(t.top3?'⭐ ':'')+esc(t.name)+'</div><div class="tmeta">'+(t.time?'<span class="chip">'+esc(t.time)+'</span>':'')+'<span class="chip p'+(t.prio||2)+'">'+prioName(t.prio)+'</span></div></div></div>').join('');
+  else html += '<div class="empty">Sabah üçün plan yoxdur</div>';
+  html += '<button class="btn ghost sm" style="margin-top:8px" data-act="goPlan">📋 Sabahı planlaşdır</button></div>';
+  return html;
+}
+function tile(k, v, s, cls){
+  return '<div class="tile '+(cls||'')+'"><div class="k">'+k+'</div><div class="v num">'+v+'</div>'+(s?'<div class="s">'+esc(s)+'</div>':'')+'</div>';
+}
+function greet(){
+  const h = new Date().getHours();
+  if(h<6) return 'Gecən xeyrə, döyüşçü 🌙';
+  if(h<12) return 'Sabahın xeyir, döyüşçü ⚔️';
+  if(h<18) return 'Günortan xeyir, döyüşçü ⚔️';
+  return 'Axşamın xeyir, döyüşçü 🌆';
+}
+function prioName(p){ return {1:'Aşağı',2:'Orta',3:'Yüksək'}[p||2]; }
+function sortTasks(a,b){
+  const da = isTaskDone(a,taskDate)?1:0, dbb = isTaskDone(b,taskDate)?1:0;
+  if(da!==dbb) return da-dbb;
+  if((b.top3?1:0)!==(a.top3?1:0)) return (b.top3?1:0)-(a.top3?1:0);
+  if((a.time||'99')!==(b.time||'99')) return (a.time||'99') < (b.time||'99') ? -1 : 1;
+  return (b.prio||2)-(a.prio||2);
+}
+function taskRow(t, dateStr){
+  const done = isTaskDone(t, dateStr);
+  const exc = isTaskExcused(t, dateStr);
+  const c = catOf(t.cat);
+  return '<div class="trow'+(done?' done':'')+'">'+
+    '<button class="cb" data-act="toggleTask" data-id="'+t.id+'" data-date="'+dateStr+'" aria-label="tamamla">✓</button>'+
+    '<div class="tmain" data-act="openTask" data-id="'+t.id+'">'+
+      '<div class="tn">'+(t.top3?'⭐ ':'')+esc(t.name)+(exc?' <span class="chip">üzrlü</span>':'')+'</div>'+
+      '<div class="tmeta">'+
+        '<span class="chip">'+c.i+' '+c.n+'</span>'+
+        '<span class="chip p'+(t.prio||2)+'">'+prioName(t.prio)+'</span>'+
+        (t.time?'<span class="chip">🕐 '+esc(t.time)+'</span>':'')+
+        (t.dur?'<span>'+fmtMin(t.dur)+'</span>':'')+
+        (t.repeat!=='none'?'<span>↻</span>':'')+
+        ((t.carried||0)>0?'<span style="color:var(--red)">keçirilib ×'+t.carried+'</span>':'')+
+      '</div>'+
+    '</div>'+
+    '<div class="xp-tag num">'+taskXP(t)+' XP</div>'+
+  '</div>';
+}
+function habitRowMini(h, dateStr){
+  const done = habitDone(h, dateStr);
+  const st = habitStreak(h);
+  return '<div class="trow'+(done?' done':'')+'">'+
+    '<button class="cb" data-act="toggleHabit" data-id="'+h.id+'" data-date="'+dateStr+'">✓</button>'+
+    '<div class="tmain" data-act="openHabit" data-id="'+h.id+'">'+
+      '<div class="tn">'+(h.type==='quit'?'🚫 ':'')+esc(h.name)+'</div>'+
+      '<div class="tmeta"><span>🔥 '+st+' gün</span><span>'+habitRate(h,30)+'% (30g)</span></div>'+
+    '</div></div>';
+}
+
+/* ---------- TASKS VIEW ---------- */
+function vTasks(){
+  const d = taskDate;
+  const tasks = tasksForDate(d).sort(sortTasks);
+  const comp = dayCompletion(d);
+  const isToday = d===todayStr();
+  let html = '<div class="daynav">'+
+    '<button class="iconbtn" data-act="taskPrev">‹</button>'+
+    '<div class="dn-t">'+(isToday?'Bu gün':(d===addDays(todayStr(),1)?'Sabah':fmtShort(d)))+'<span>'+fmtDate(d)+'</span></div>'+
+    '<button class="iconbtn" data-act="taskNext">›</button>'+
+    (isToday?'':'<button class="iconbtn" data-act="taskToday" title="bu gün">●</button>')+
+  '</div>';
+  const top3 = tasks.filter(t=>t.top3);
+  if(top3.length){
+    html += '<div class="section-t">⭐ Ən vacib 3</div><div class="card">'+top3.map(t=>taskRow(t,d)).join('')+'</div>';
+  }
+  const rest = tasks.filter(t=>!t.top3);
+  html += '<div class="section-t">Tapşırıqlar ('+comp.done+'/'+comp.total+')</div><div class="card">';
+  html += rest.length ? rest.map(t=>taskRow(t,d)).join('') : '<div class="empty">Tapşırıq yoxdur</div>';
+  html += '</div>';
+  html += '<button class="btn" data-act="newTask">+ Yeni tapşırıq</button>';
+  html += '<button class="btn ghost" style="margin-top:9px" data-act="goPlan">📋 Sabahın planı</button>';
+  return html;
+}
+function taskForm(t){
+  t = t || {};
+  const isNew = !t.id;
+  const d = t.date || taskDate;
+  let body =
+    '<label>Ad *</label><input id="tf-name" maxlength="80" value="'+esc(t.name||'')+'" placeholder="Məs: 30 dəq qaçış">'+
+    '<label>Açıqlama</label><input id="tf-desc" maxlength="200" value="'+esc(t.desc||'')+'" placeholder="istəyə bağlı">'+
+    '<label>Kateqoriya</label><select id="tf-cat">'+CATS.map(c=>'<option value="'+c.id+'"'+(t.cat===c.id?' selected':'')+'>'+c.i+' '+c.n+'</option>').join('')+'</select>'+
+    '<label>Vaciblik</label><div class="seg" id="tf-prio">'+[1,2,3].map(p=>'<button type="button" data-v="'+p+'" class="'+((t.prio||2)===p?'on':'')+'">'+prioName(p)+'</button>').join('')+'</div>'+
+    '<div class="row2"><div><label>Tarix</label><input type="date" id="tf-date" value="'+esc(d)+'"></div>'+
+    '<div><label>Saat (istəyə bağlı)</label><input type="time" id="tf-time" value="'+esc(t.time||'')+'"></div></div>'+
+    '<div class="row2"><div><label>Müddət (dəq)</label><input type="number" id="tf-dur" min="0" max="600" value="'+(t.dur||'')+'" placeholder="30"></div>'+
+    '<div><label>Xüsusi cəza (XP)</label><input type="number" id="tf-pen" min="0" max="200" value="'+(t.pen!=null?t.pen:'')+'" placeholder="avto"></div></div>'+
+    '<label>Təkrar</label><select id="tf-repeat">'+
+      '<option value="none"'+(!t.repeat||t.repeat==='none'?' selected':'')+'>Təkrarlanmır</option>'+
+      '<option value="daily"'+(t.repeat==='daily'?' selected':'')+'>Hər gün</option>'+
+      '<option value="weekly"'+(t.repeat==='weekly'?' selected':'')+'>Həftəlik (günləri seç)</option>'+
+      '<option value="monthly"'+(t.repeat==='monthly'?' selected':'')+'>Aylıq (eyni gün)</option>'+
+    '</select>'+
+    '<div id="tf-days-wrap" style="display:'+(t.repeat==='weekly'?'block':'none')+'"><label>Həftənin günləri</label><div class="wdays" id="tf-days">'+
+      [1,2,3,4,5,6,0].map(w=>'<button type="button" data-v="'+w+'" class="'+((t.days||[]).includes(w)?'on':'')+'">'+WD[w]+'</button>').join('')+
+    '</div></div>'+
+    '<div class="setrow" style="border:none;margin-top:6px"><span style="flex:1">⭐ Ən vacib 3-ə daxil et</span><button type="button" class="btn sm '+(t.top3?'':'ghost')+'" id="tf-top3" data-on="'+(t.top3?'1':'0')+'">'+(t.top3?'Bəli':'Xeyr')+'</button></div>';
+  const foot = (isNew?'':'<button class="btn danger sm" data-act="deleteTask" data-id="'+t.id+'">Sil</button>')+
+    '<button class="btn" data-act="saveTask" data-id="'+(t.id||'')+'">Yadda saxla</button>';
+  openModal(isNew?'Yeni tapşırıq':'Tapşırığı redaktə et', body, foot);
+}
+function saveTask(id){
+  const name = $('#tf-name').value.trim();
+  if(!name){ toast('Ad boş ola bilməz', false); return; }
+  const prio = Number(($('#tf-prio .on')||{}).dataset ? $('#tf-prio .on').dataset.v : 2) || 2;
+  const repeat = $('#tf-repeat').value;
+  const days = Array.from(document.querySelectorAll('#tf-days .on')).map(b=>Number(b.dataset.v));
+  const top3 = $('#tf-top3').dataset.on==='1';
+  const date = $('#tf-date').value || todayStr();
+  if(top3){
+    // enforce max 3 per date
+    const cnt = tasksForDate(date).filter(t=>t.top3 && t.id!==id).length;
+    if(cnt>=3){ toast('Bir gündə maksimum 3 ən vacib tapşırıq', false); return; }
+  }
+  const data = {
+    name, desc:$('#tf-desc').value.trim(), cat:$('#tf-cat').value, prio,
+    date, time:$('#tf-time').value||'', dur:Number($('#tf-dur').value)||0,
+    pen: $('#tf-pen').value===''?null:Number($('#tf-pen').value),
+    repeat, days: repeat==='weekly'?days:[], top3
+  };
+  if(repeat==='weekly' && !days.length){ toast('Həftənin günlərini seç', false); return; }
+  if(id){
+    const t = S.tasks.items.find(x=>x.id===id);
+    Object.assign(t, data);
+  } else {
+    S.tasks.items.push(Object.assign({id:uid(), createdAt:Date.now(), done:false, doneDates:{}, excuses:{}, carried:0}, data));
+  }
+  touch('tasks');
+  closeModal(); render();
+  toast('Tapşırıq yadda saxlanıldı ✓', true);
+}
+function openTaskDetail(id){
+  const t = S.tasks.items.find(x=>x.id===id); if(!t) return;
+  taskForm(t);
+}
+
+/* ---------- REVIEW (penalties) ---------- */
+function openReview(){
+  const p = S.profile;
+  if(!p.pendingReview.length){ closeModal(); return; }
+  const item = p.pendingReview[0];
+  const body =
+    '<div style="text-align:center;padding:8px 0 4px"><div style="font-size:34px">😤</div>'+
+    '<div style="font-weight:600;font-size:16px;margin-top:6px">'+esc(item.name)+'</div>'+
+    '<div style="color:var(--muted);font-size:13px;margin-top:3px">'+fmtDate(item.date)+' · tamamlanmayıb</div>'+
+    '<div style="color:var(--red);font-weight:600;margin-top:6px">Cəza: −'+item.pen+' XP</div></div>'+
+    '<label>Üzrlü səbəb (istəyə bağlı)</label><input id="rv-reason" maxlength="120" placeholder="Niyə edə bilmədin?">'+
+    '<div class="note-sm">Qalan: '+p.pendingReview.length+' tapşırıq. Sabah 80%+ gün keçirsən, itirilən XP-nin yarısı geri qayıdır. 💪</div>';
+  const foot =
+    '<button class="btn danger sm" data-act="rvPen">Cəzanı qəbul et</button>'+
+    '<button class="btn ghost sm" data-act="rvExcuse">Üzrlü say</button>'+
+    (item.rep?'':'<button class="btn teal sm" data-act="rvCarry">Bu günə keçir</button>');
+  openModal('Buraxılmış tapşırıq', body, foot);
+}
+
+/* ---------- HABITS VIEW ---------- */
+function vHabits(){
+  const today = todayStr();
+  const build = S.habits.items.filter(h=>h.type!=='quit');
+  const quit = S.habits.items.filter(h=>h.type==='quit');
+  let html = '<div class="section-t">Qazanmaq istədiyim vərdişlər</div><div class="card">';
+  html += build.length ? build.map(h=>habitRowFull(h,today)).join('') : '<div class="empty">Vərdiş əlavə et</div>';
+  html += '</div>';
+  html += '<div class="section-t">Tərgitmək istədiyim vərdişlər</div><div class="card">';
+  html += quit.length ? quit.map(h=>habitRowFull(h,today)).join('') : '<div class="empty">Məs: siqaret, sosial şəbəkə...</div>';
+  html += '</div>';
+  html += '<button class="btn" data-act="newHabit">+ Yeni vərdiş</button>';
+  // struggling habits
+  const weak = S.habits.items.filter(h=>habitRate(h,14)<50 && dayDiff(h.createdOn||today, today)>=7);
+  if(weak.length){
+    html += '<div class="section-t">⚠️ Çətinlik çəkdiyin vərdişlər</div><div class="card"><div style="font-size:13px;color:var(--muted)">'+
+      weak.map(h=>esc(h.name)+' ('+habitRate(h,14)+'%)').join(' · ')+
+      '<div class="note-sm">Bu vərdişləri kiçilt və ya vaxtını dəyiş — davamlılıq mükəmməllikdən üstündür.</div></div></div>';
+  }
+  return html;
+}
+function habitRowFull(h, today){
+  const done = habitDone(h, today);
+  const due = habitDueOn(h, today);
+  const st = habitStreak(h);
+  const rate = habitRate(h, 30);
+  // last 7 days dots
+  let dots = '';
+  for(let i=6;i>=0;i--){
+    const d = addDays(today,-i);
+    const isDue = habitDueOn(h,d);
+    const isDone = habitDone(h,d);
+    dots += '<div class="hdot '+(isDue?(isDone?'on':(d===today?'':'off')):'na')+'" title="'+d+'"></div>';
+  }
+  return '<div class="hrow'+(h.type==='quit'?' quit':'')+'">'+
+    '<button class="cb'+(done?'':'')+'" style="'+(done?'background:var(--teal);border-color:var(--teal);color:#fff':'')+'" data-act="toggleHabit" data-id="'+h.id+'" data-date="'+today+'" '+(due?'':'disabled')+'>✓</button>'+
+    '<div class="tmain" data-act="openHabit" data-id="'+h.id+'">'+
+      '<div class="tn">'+(h.type==='quit'?'🚫 ':'')+esc(h.name)+'</div>'+
+      '<div class="hbar"><i style="width:'+rate+'%"></i></div>'+
+      '<div class="hweek">'+dots+'</div>'+
+    '</div>'+
+    '<div style="text-align:right"><div class="hstreak">🔥 '+st+'</div><div class="hstreak" style="margin-top:3px">'+rate+'%</div></div>'+
+  '</div>';
+}
+function habitForm(h){
+  h = h || {};
+  const isNew = !h.id;
+  const body =
+    '<label>Ad *</label><input id="hf-name" maxlength="60" value="'+esc(h.name||'')+'" placeholder="Məs: 20 səhifə kitab oxu">'+
+    '<label>Tip</label><div class="seg" id="hf-type">'+
+      '<button type="button" data-v="build" class="'+(h.type!=='quit'?'on':'')+'">✅ Qazanmaq</button>'+
+      '<button type="button" data-v="quit" class="'+(h.type==='quit'?'on':'')+'">🚫 Tərgitmək</button></div>'+
+    '<div class="note-sm">Tərgitmək tipində hər "təmiz gün" üçün işarə qoyursan.</div>'+
+    '<label>Tezlik</label><select id="hf-freq">'+
+      '<option value="daily"'+(h.freq!=='custom'?' selected':'')+'>Hər gün</option>'+
+      '<option value="custom"'+(h.freq==='custom'?' selected':'')+'>Seçilmiş günlər</option></select>'+
+    '<div id="hf-days-wrap" style="display:'+(h.freq==='custom'?'block':'none')+'"><label>Günlər</label><div class="wdays" id="hf-days">'+
+      [1,2,3,4,5,6,0].map(w=>'<button type="button" data-v="'+w+'" class="'+((h.days||[]).includes(w)?'on':'')+'">'+WD[w]+'</button>').join('')+'</div></div>';
+  const foot = (isNew?'':'<button class="btn danger sm" data-act="deleteHabit" data-id="'+h.id+'">Sil</button>')+
+    '<button class="btn" data-act="saveHabit" data-id="'+(h.id||'')+'">Yadda saxla</button>';
+  openModal(isNew?'Yeni vərdiş':'Vərdişi redaktə et', body, foot);
+}
+function saveHabit(id){
+  const name = $('#hf-name').value.trim();
+  if(!name){ toast('Ad boş ola bilməz', false); return; }
+  const type = ($('#hf-type .on')||{dataset:{v:'build'}}).dataset.v;
+  const freq = $('#hf-freq').value;
+  const days = Array.from(document.querySelectorAll('#hf-days .on')).map(b=>Number(b.dataset.v));
+  if(freq==='custom' && !days.length){ toast('Günləri seç', false); return; }
+  if(id){
+    const h = S.habits.items.find(x=>x.id===id);
+    Object.assign(h, {name, type, freq, days: freq==='custom'?days:[]});
+  } else {
+    S.habits.items.push({id:uid(), name, type, freq, days: freq==='custom'?days:[], log:{}, createdOn:todayStr()});
+  }
+  touch('habits');
+  closeModal(); render();
+  toast('Vərdiş yadda saxlanıldı ✓', true);
+}
+
+/* ---------- JOURNAL VIEW ---------- */
+function vJournal(){
+  const d = journalDate;
+  const day = getDay(d) || blankDay();
+  const isToday = d===todayStr();
+  const spend = (day.exp||[]).reduce((s,e)=>s+(Number(e.a)||0),0);
+  const income = (day.inc||[]).reduce((s,e)=>s+(Number(e.a)||0),0);
+  const sh = sleepHours(day);
+  let html = '<div class="daynav">'+
+    '<button class="iconbtn" data-act="jPrev">‹</button>'+
+    '<div class="dn-t">'+(isToday?'Bu gün':fmtShort(d))+'<span>'+fmtDate(d)+'</span></div>'+
+    '<button class="iconbtn" data-act="jNext" '+(isToday?'disabled style="opacity:.3"':'')+'>›</button>'+
+    (isToday?'':'<button class="iconbtn" data-act="jToday">●</button>')+
+  '</div>';
+
+  // Finance
+  html += '<div class="card"><h3>💰 Maliyyə <span class="r">'+(spend>0?('−'+fmtMoney(spend)):'')+(income>0?' +'+fmtMoney(income):'')+'</span></h3>';
+  const fitems = [].concat((day.exp||[]).map((e,i)=>({e,i,kind:'exp'})), (day.inc||[]).map((e,i)=>({e,i,kind:'inc'})));
+  if(fitems.length){
+    html += fitems.map(x =>
+      '<div class="frow"><span>'+(x.kind==='exp'?'💸':'💵')+'</span><div style="min-width:0"><div>'+esc(x.e.c||(x.kind==='inc'?'Gəlir':'Digər'))+'</div>'+(x.e.n?'<div style="font-size:11px;color:var(--faint)">'+esc(x.e.n)+'</div>':'')+'</div>'+
+      '<span class="fa '+(x.kind==='exp'?'neg':'pos')+'">'+(x.kind==='exp'?'−':'+')+fmtMoney(x.e.a)+'</span>'+
+      '<button class="fx" data-act="delFin" data-kind="'+x.kind+'" data-i="'+x.i+'">✕</button></div>').join('');
+  } else html += '<div class="empty">Qeyd yoxdur</div>';
+  html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExpense">+ Xərc</button><button class="btn ghost sm" style="flex:1" data-act="addIncome">+ Gəlir</button></div></div>';
+
+  // Workout
+  html += '<div class="card"><h3>🏋️ İdman '+(day.workout?'<span class="r">✓ '+fmtMin(day.workout.dur)+'</span>':'')+'</h3>';
+  if(day.workout){
+    html += (day.workout.ex||[]).map((ex,xi) =>
+      '<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:13.5px;flex:1">'+esc(ex.name)+'</b>'+(isPR(ex)?'<span class="pr-flag">🏅 PR</span>':'')+'<button class="fx" data-act="delEx" data-i="'+xi+'">✕</button></div>'+
+      '<div style="font-size:12.5px;color:var(--muted);margin-top:3px">'+(ex.sets||[]).map(s=>s.r+'×'+(s.w||0)+'kq').join('  ·  ')+'</div></div>').join('');
+    html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExercise">+ Hərəkət</button><button class="btn danger sm" data-act="delWorkout">Sil</button></div>';
+  } else {
+    html += '<div class="empty">Bu gün məşq qeydi yoxdur</div><button class="btn teal sm" style="width:100%" data-act="startWorkout">🏋️ Məşqi qeyd et</button>';
+  }
+  html += '</div>';
+
+  // Cigarettes
+  html += '<div class="card"><h3>🚬 Siqaret '+(smokeFreeDays()>0?'<span class="r" style="color:var(--teal)">'+smokeFreeDays()+' gün təmiz</span>':'')+'</h3>'+
+    '<div class="stepper"><button data-act="cigMinus">−</button><div class="sv" style="color:'+((day.cigs||0)>(S.settings.cigLimit||10)?'var(--red)':(day.cigs===0&&day.cigs!=null?'var(--teal)':'var(--text)'))+'">'+(day.cigs==null?'—':day.cigs)+'</div><button data-act="cigPlus">+</button></div>'+
+    '<div class="note-sm" style="text-align:center">Gündəlik limit: '+(S.settings.cigLimit||10)+' · 0 = təmiz gün'+(day.cigs==null?' · heç qeyd edilməyib':'')+'</div>'+
+    (day.cigs==null?'<button class="btn ghost sm" style="width:100%;margin-top:8px" data-act="cigZero">Bu gün çəkməmişəm ✓</button>':'')+
+  '</div>';
+
+  // Sleep
+  html += '<div class="card"><h3>😴 Yuxu '+(sh?'<span class="r">'+sh+' saat</span>':'')+'</h3>'+
+    '<div class="row2"><div><label>Yatdım</label><input type="time" id="sl-bed" value="'+esc(day.sleep?day.sleep.bed:'')+'" data-input="sleepBed"></div>'+
+    '<div><label>Oyandım</label><input type="time" id="sl-wake" value="'+esc(day.sleep?day.sleep.wake:'')+'" data-input="sleepWake"></div></div></div>';
+
+  // Water
+  const wg = S.settings.waterGoal||2000;
+  html += '<div class="card"><h3>💧 Su <span class="r">'+(day.water||0)+' / '+wg+' ml</span></h3>'+
+    '<div class="hbar" style="height:8px"><i style="width:'+clamp((day.water||0)/wg*100,0,100)+'%;background:var(--blue)"></i></div>'+
+    '<div style="display:flex;gap:8px;margin-top:10px">'+
+      '<button class="btn ghost sm" style="flex:1" data-act="water" data-v="250">+250</button>'+
+      '<button class="btn ghost sm" style="flex:1" data-act="water" data-v="500">+500</button>'+
+      '<button class="btn ghost sm" style="flex:1" data-act="water" data-v="-250">−250</button>'+
+    '</div></div>';
+
+  // Other metrics
+  html += '<div class="card"><h3>📊 Digər fəaliyyətlər</h3>'+
+    jfield('📖 Oxunan səhifə','pages',day.pages,'səh')+
+    jfield('⏱️ Oxu müddəti','readMin',day.readMin,'dəq')+
+    jfield('🎓 Dərs','study',day.study,'dəq')+
+    jfield('📱 Ekran vaxtı','screen',day.screen,'dəq')+
+    jfield('👣 Addım','steps',day.steps,'')+
+    (S.settings.customMetrics||[]).map(m => jfieldCustom(m, (day.custom||{})[m.id])).join('')+
+  '</div>';
+
+  // Mood & energy
+  html += '<div class="card"><h3>🙂 Əhval və enerji</h3>'+
+    '<label>Əhval-ruhiyyə</label><div class="scale5">'+[1,2,3,4,5].map(v=>'<button data-act="mood" data-v="'+v+'" class="'+(day.mood===v?'on':'')+'">'+MOODS[v-1]+'</button>').join('')+'</div>'+
+    '<label>Enerji səviyyəsi</label><div class="scale5">'+[1,2,3,4,5].map(v=>'<button data-act="energy" data-v="'+v+'" class="'+(day.energy===v?'on':'')+'" style="font-size:13px;font-weight:600">'+v+'</button>').join('')+'</div></div>';
+
+  // Note
+  html += '<div class="card"><h3>✍️ Şəxsi qeyd</h3><textarea id="j-note" rows="3" data-input="note" placeholder="Bu gün haqqında...">'+esc(day.note||'')+'</textarea></div>';
+  return html;
+}
+function jfield(label, key, val, unit){
+  return '<div class="jfield"><div class="jl">'+label+'</div><input type="number" min="0" inputmode="numeric" value="'+(val||'')+'" placeholder="0" data-input="metric" data-key="'+key+'"><div class="ju">'+unit+'</div></div>';
+}
+function jfieldCustom(m, val){
+  return '<div class="jfield"><div class="jl">◆ '+esc(m.name)+'</div><input type="number" min="0" inputmode="decimal" value="'+(val!=null?val:'')+'" placeholder="0" data-input="customMetric" data-key="'+esc(m.id)+'"><div class="ju">'+esc(m.unit||'')+'</div></div>';
+}
+function isPR(ex){
+  const name = (ex.name||'').toLowerCase().trim();
+  const maxW = Math.max(...(ex.sets||[]).map(s=>Number(s.w)||0), 0);
+  if(!maxW) return false;
+  let best = 0;
+  for(const ym of Object.keys(S.logs)){
+    const days = S.logs[ym].days||{};
+    for(const d of Object.keys(days)){
+      const w = days[d].workout;
+      if(!w) continue;
+      for(const e of (w.ex||[])){
+        if((e.name||'').toLowerCase().trim()===name && e!==ex){
+          best = Math.max(best, ...(e.sets||[]).map(s=>Number(s.w)||0));
+        }
+      }
+    }
+  }
+  return maxW > best;
+}
+
+/* finance forms */
+function expenseForm(){
+  const body = '<label>Məbləğ *</label><input type="number" id="ef-a" min="0" step="0.01" inputmode="decimal" placeholder="0.00">'+
+    '<label>Kateqoriya</label><select id="ef-c">'+EXP_CATS.map(c=>'<option>'+c+'</option>').join('')+'</select>'+
+    '<label>Qeyd</label><input id="ef-n" maxlength="80" placeholder="istəyə bağlı">';
+  openModal('Xərc əlavə et', body, '<button class="btn" data-act="saveExpense">Əlavə et</button>');
+}
+function incomeForm(){
+  const body = '<label>Məbləğ *</label><input type="number" id="if-a" min="0" step="0.01" inputmode="decimal" placeholder="0.00">'+
+    '<label>Qeyd</label><input id="if-n" maxlength="80" placeholder="Maaş, satış...">';
+  openModal('Gəlir əlavə et', body, '<button class="btn teal" data-act="saveIncome">Əlavə et</button>');
+}
+function exerciseForm(){
+  const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" placeholder="Məs: Bench press">'+
+    '<label>Setlər</label><div id="xf-sets">'+
+    '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal"></div></div>'+
+    '<button class="btn ghost sm" style="margin-top:8px" data-act="addSetRow">+ Set</button>';
+  openModal('Hərəkət əlavə et', body, '<button class="btn teal" data-act="saveExercise">Əlavə et</button>');
+}
+function workoutStartForm(){
+  const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wf-dur" min="0" value="60" inputmode="numeric">'+
+    '<div class="note-sm">Sonra hərəkətləri bir-bir əlavə edə bilərsən.</div>';
+  openModal('Məşqi qeyd et', body, '<button class="btn teal" data-act="saveWorkout">Başla</button>');
+}
+
+/* ---------- PLAN (tomorrow) VIEW ---------- */
+function vPlan(){
+  const today = todayStr();
+  const tomorrow = addDays(today,1);
+  const comp = dayCompletion(today);
+  const todayTasks = tasksForDate(today);
+  const done = todayTasks.filter(t=>isTaskDone(t,today));
+  const missed = todayTasks.filter(t=>!isTaskDone(t,today) && !isTaskExcused(t,today));
+  const tday = getDay(tomorrow, false);
+  const tmrTasks = tasksForDate(tomorrow).sort(sortTasks);
+  const h = S.profile.xpHistory[today]||{e:0,l:0};
+  let html = '<div class="card" style="background:linear-gradient(135deg,var(--gold-soft),transparent);border-color:var(--gold)">'+
+    '<h3>🌙 Günün yekunu — '+fmtShort(today)+'</h3>'+
+    '<div class="hero-stats" style="margin-top:4px"><div>✅ <b>'+done.length+'/'+todayTasks.length+'</b> tapşırıq</div><div>⭐ <b>'+h.e+'</b> XP</div><div>📈 <b>'+Math.round(comp.pct*100)+'%</b></div></div></div>';
+  if(missed.length){
+    html += '<div class="section-t">Tamamlanmayanlar</div><div class="card">'+
+      missed.map(t=>'<div class="trow"><div class="tmain"><div class="tn">'+esc(t.name)+'</div></div>'+
+        (t.repeat==='none'?'<button class="btn ghost sm" data-act="carryTask" data-id="'+t.id+'">Sabaha keçir →</button>':'')+'</div>').join('')+'</div>';
+  }
+  html += '<div class="section-t">🎯 Sabahın məqsədləri</div><div class="card">'+
+    '<textarea id="plan-goals" rows="3" data-input="goals" placeholder="Sabah nəyə nail olmaq istəyirsən?">'+esc((tday&&tday.goals)||'')+'</textarea></div>';
+  html += '<div class="section-t">Sabahın tapşırıqları ('+fmtShort(tomorrow)+')</div><div class="card">';
+  if(tmrTasks.length){
+    html += tmrTasks.map(t=>{
+      return '<div class="trow"><div class="tmain" data-act="openTask" data-id="'+t.id+'">'+
+        '<div class="tn">'+(t.top3?'⭐ ':'')+esc(t.name)+'</div>'+
+        '<div class="tmeta">'+(t.time?'<span class="chip">🕐 '+esc(t.time)+'</span>':'')+'<span class="chip p'+(t.prio||2)+'">'+prioName(t.prio)+'</span>'+(t.repeat!=='none'?'<span>↻</span>':'')+'</div></div>'+
+        (t.repeat==='none'?'<button class="iconbtn" style="width:32px;height:32px;font-size:14px" data-act="togTop3" data-id="'+t.id+'" title="Top 3">'+(t.top3?'⭐':'☆')+'</button>':'')+
+      '</div>';
+    }).join('');
+  } else html += '<div class="empty">Sabah üçün tapşırıq yoxdur</div>';
+  html += '<button class="btn sm" style="margin-top:10px" data-act="newTaskTomorrow">+ Sabaha tapşırıq əlavə et</button></div>';
+  html += '<div class="note-sm" style="text-align:center;margin-top:4px">Ulduz (⭐) ilə sabahın ən vacib 3 tapşırığını seç — onlar 1.5× XP verir.</div>';
+  return html;
+}
+
+/* ---------- STATS VIEW ---------- */
+function vStats(){
+  const days14 = lastNDays(14);
+  const labels = days14.map(d=>String(parseD(d).getDate()));
+  const xpVals = days14.map(d=>{const h=S.profile.xpHistory[d]; return h?h.e:0;});
+  const spendVals = days14.map(d=>daySpend(d));
+  const cigVals = days14.map(d=>{const day=getDay(d); return day&&day.cigs!=null?day.cigs:0;});
+  const sleepVals = days14.map(d=>sleepHours(getDay(d)));
+  const studyVals = days14.map(d=>{const day=getDay(d); return day?Math.round((day.study||0)/6)/10:0;});
+
+  // month category expenses
+  const ym = todayStr().slice(0,7);
+  const catTotals = {};
+  const mdays = (S.logs[ym]&&S.logs[ym].days)||{};
+  let monthSpend = 0, monthInc = 0;
+  for(const d of Object.keys(mdays)){
+    for(const e of (mdays[d].exp||[])){ const c=e.c||'Digər'; catTotals[c]=(catTotals[c]||0)+(Number(e.a)||0); monthSpend+=Number(e.a)||0; }
+    for(const e of (mdays[d].inc||[])) monthInc += Number(e.a)||0;
+  }
+  const cats = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
+  const maxCat = cats.length?cats[0][1]:1;
+
+  // weekly comparison
+  const wkS = weekStart(todayStr());
+  const pwkS = addDays(wkS,-7);
+  function weekAgg(start){
+    let xp=0, spend=0, cigs=0, cigD=0, sleep=0, slD=0, tasks=0, study=0;
+    for(let i=0;i<7;i++){
+      const d = addDays(start,i);
+      if(d>todayStr()) break;
+      const h = S.profile.xpHistory[d]; if(h) xp+=h.e;
+      spend += daySpend(d);
+      const day = getDay(d);
+      if(day){ if(day.cigs!=null){cigs+=day.cigs;cigD++;} const sh=sleepHours(day); if(sh){sleep+=sh;slD++;} study+=(day.study||0); }
+      tasks += countDoneOn(d);
+    }
+    return {xp, spend, cigAvg:cigD?Math.round(cigs/cigD*10)/10:null, sleepAvg:slD?Math.round(sleep/slD*10)/10:null, tasks, study};
+  }
+  const cur = weekAgg(wkS), prev = weekAgg(pwkS);
+  function cmpRow(name, a, b, fmt, lowerBetter){
+    const f = fmt||(x=>x==null?'—':x);
+    let delta = '';
+    if(a!=null&&b!=null&&b!==0){
+      const ch = Math.round((a-b)/Math.abs(b)*100);
+      const good = lowerBetter ? ch<0 : ch>0;
+      if(ch!==0) delta = '<span class="'+(good?'delta-up':'delta-dn')+'">'+(ch>0?'+':'')+ch+'%</span>';
+    }
+    return '<tr><td>'+name+'</td><td>'+f(b)+'</td><td>'+f(a)+' '+delta+'</td></tr>';
+  }
+
+  let html = '<div class="card"><h3>⭐ XP — son 14 gün</h3>'+svgBars(xpVals, labels, {color:'var(--gold)'})+'</div>';
+  html += '<div class="card"><h3>💸 Xərclər — son 14 gün</h3>'+svgBars(spendVals.map(v=>Math.round(v*100)/100), labels, {fmt:v=>v?v+'₼':'0'})+
+    (cats.length?'<div class="section-t" style="margin:14px 2px 6px">'+MONTHS[parseD(todayStr()).getMonth()]+' — kateqoriyalar</div>'+
+      cats.map(c=>'<div class="catbar"><div class="cl">'+esc(c[0])+'</div><div class="ct"><i style="width:'+Math.round(c[1]/maxCat*100)+'%"></i></div><div class="cv">'+fmtMoney(c[1])+'</div></div>').join('')+
+      '<div class="note-sm">Ay üzrə: xərc '+fmtMoney(monthSpend)+(monthInc?' · gəlir '+fmtMoney(monthInc):'')+'</div>':'')+
+  '</div>';
+  html += '<div class="card"><h3>🚬 Siqaret — son 14 gün</h3>'+svgLine(cigVals, labels, {color:'var(--red)'})+'</div>';
+  html += '<div class="card"><h3>😴 Yuxu (saat) — son 14 gün</h3>'+svgBars(sleepVals, labels, {color:'var(--blue)', fmt:v=>v||''})+'</div>';
+  html += '<div class="card"><h3>🎓 Dərs (saat) — son 14 gün</h3>'+svgBars(studyVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
+
+  // habits
+  if(S.habits.items.length){
+    html += '<div class="card"><h3>↻ Vərdişlər — 30 günlük faiz</h3>'+
+      S.habits.items.map(h=>{
+        const r = habitRate(h,30);
+        return '<div class="catbar"><div class="cl">'+esc(h.name)+'</div><div class="ct"><i style="width:'+r+'%;background:'+(h.type==='quit'?'var(--blue)':'var(--teal)')+'"></i></div><div class="cv">'+r+'%</div></div>';
+      }).join('')+'</div>';
+  }
+
+  html += '<div class="card"><h3>📅 Həftəlik müqayisə</h3><table class="cmp">'+
+    '<tr><th></th><th>Keçən həftə</th><th>Bu həftə</th></tr>'+
+    cmpRow('Tapşırıq', cur.tasks, prev.tasks)+
+    cmpRow('XP', cur.xp, prev.xp)+
+    cmpRow('Xərc', Math.round(cur.spend*100)/100, Math.round(prev.spend*100)/100, v=>v==null?'—':fmtMoney(v), true)+
+    cmpRow('Siqaret (orta)', cur.cigAvg, prev.cigAvg, null, true)+
+    cmpRow('Yuxu (orta saat)', cur.sleepAvg, prev.sleepAvg)+
+    cmpRow('Dərs (dəq)', cur.study, prev.study)+
+  '</table></div>';
+
+  html += '<button class="btn ghost" data-act="openProfile">🏆 Profil və nailiyyətlər</button>';
+  return html;
+}
+
+/* ---------- PROFILE / ACHIEVEMENTS ---------- */
+function openProfile(){
+  const li = levelInfo(S.profile.xp);
+  const unlocked = Object.keys(S.profile.achievements).length;
+  const body =
+    '<div style="text-align:center;padding:6px 0 14px">'+
+      '<div class="num" style="font-size:38px;font-weight:700;color:var(--gold)">Lv '+li.lvl+'</div>'+
+      '<div style="color:var(--muted);font-size:13px;margin-top:3px">'+S.profile.xp+' XP · növbəti səviyyəyə '+(li.need-li.cur)+' XP</div>'+
+      '<div class="xp-track" style="margin-top:10px"><div class="xp-fill" style="width:'+(li.pct*100)+'%"></div></div>'+
+      '<div class="hero-stats" style="justify-content:center;margin-top:12px">'+
+        '<div>🔥 seriya <b>'+S.profile.streak.cur+'</b></div><div>🏅 rekord <b>'+S.profile.streak.best+'</b></div><div>☑️ <b>'+S.profile.counters.tasksDone+'</b> tapşırıq</div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="section-t">Nailiyyətlər ('+unlocked+'/'+ACH.length+')</div>'+
+    '<div class="ach-grid">'+ACH.map(a=>{
+      const u = S.profile.achievements[a.id];
+      return '<div class="ach '+(u?'unlocked':'locked')+'"><div class="ai">'+a.i+'</div><div class="an">'+a.n+'</div><div class="ad">'+a.d+(u?' · '+fmtShort(u):'')+'</div></div>';
+    }).join('')+'</div>'+
+    (S.profile.penaltyLog.length?'<div class="section-t">Cəza tarixçəsi</div><ul class="plist">'+
+      S.profile.penaltyLog.slice(-10).reverse().map(p=>'<li>'+fmtShort(p.date)+' — '+esc(p.name)+(p.excused?' <span style="color:var(--teal)">(üzrlü'+(p.reason?': '+esc(p.reason):'')+')</span>':' <b style="color:var(--red)">−'+p.xp+' XP</b>')+'</li>').join('')+'</ul>':'')+
+    '<div class="section-t">XP qaydaları</div><ul class="plist">'+
+      '<li>Tapşırıq: aşağı 10 / orta 20 / yüksək 35 XP + hər 30 dəq üçün +5 (maks +20)</li>'+
+      '<li>⭐ Top-3 tapşırıqlar ×1.5</li>'+
+      '<li>Vərdiş: 10-12 XP, hər 7 günlük seriyada +15 bonus</li>'+
+      '<li>80%+ gün = intizam seriyası +10-30 XP</li>'+
+      '<li>Anti-fermer: 5 dəqiqəyə tamamlanan yeni tapşırıq −50%, gündə 150 tapşırıq-XP-dən sonra −70%</li>'+
+      '<li>Cəza: buraxılmış tapşırıq −5/−10/−20 XP (və ya öz təyin etdiyin)</li>'+
+      '<li>Bərpa: cəzalı gündən sonrakı 80%+ gün itirilən XP-nin yarısını qaytarır</li>'+
+    '</ul>';
+  openModalRaw('👤 Profil', body);
+}
+
+/* ---------- SETTINGS ---------- */
+function openSettings(){
+  const st = S.settings;
+  const body =
+    '<div class="setrow"><span style="flex:1"><span class="online-dot"></span>Lokal rejim — məlumatlar bu cihazda saxlanılır</span></div>'+
+    '<label>Valyuta</label><input id="st-cur" maxlength="4" value="'+esc(st.currency||'₼')+'">'+
+    '<div class="row2"><div><label>Su hədəfi (ml)</label><input type="number" id="st-water" min="500" step="250" value="'+(st.waterGoal||2000)+'"></div>'+
+    '<div><label>Siqaret limiti</label><input type="number" id="st-cig" min="0" value="'+(st.cigLimit!=null?st.cigLimit:10)+'"></div></div>'+
+    '<label>Mövzu</label><div class="seg" id="st-theme">'+
+      [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
+    '<div class="section-t">Xüsusi göstəricilər</div>'+
+    ((st.customMetrics||[]).length?(st.customMetrics||[]).map((m,i)=>'<div class="setrow"><span style="flex:1">◆ '+esc(m.name)+' ('+esc(m.unit||'ədəd')+')</span><button class="fx" data-act="delMetric" data-i="'+i+'">✕</button></div>').join(''):'<div class="empty" style="padding:6px">Yoxdur</div>')+
+    '<div class="row2" style="margin-top:6px"><input id="st-mname" maxlength="30" placeholder="Ad (məs: Meditasiya)"><input id="st-munit" maxlength="10" placeholder="vahid (dəq)"></div>'+
+    '<button class="btn ghost sm" style="margin-top:8px" data-act="addMetric">+ Göstərici əlavə et</button>'+
+    '<div class="section-t">Məlumatlar</div>'+
+    '<button class="btn ghost sm" style="width:100%" data-act="exportData">📤 İxrac et (JSON)</button>'+
+    '<button class="btn ghost sm" style="width:100%;margin-top:8px" data-act="importData">📥 İdxal et</button>'+
+    '<div class="note-sm">📱 <b>iPhone-a quraşdırmaq:</b> bu ünvanı iPhone Safari-də aç → Paylaş → "Add to Home Screen". Məlumatlar hər cihazın öz yaddaşında saxlanılır — vaxtaşırı 📤 İxrac ilə ehtiyat nüsxə götür.</div>';
+  openModalRaw('⚙️ Tənzimləmələr', body, '<button class="btn" data-act="saveSettings">Yadda saxla</button>');
+}
+function exportData(){
+  const json = JSON.stringify(S, null, 1);
+  try{
+    const blob = new Blob([json], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'heyat-os-'+todayStr()+'.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+    toast('İxrac edildi ✓', true);
+  }catch(e){
+    openModalRaw('📤 İxrac', '<div class="note-sm">Aşağıdakı mətni kopyala və saxla:</div><textarea rows="10" style="margin-top:8px;font-size:10px" readonly>'+esc(json)+'</textarea>');
+  }
+}
+function importData(){
+  openModalRaw('📥 İdxal', '<div class="note-sm">Əvvəl ixrac etdiyin JSON mətnini bura yapışdır. <b>Diqqət:</b> cari məlumatların üzərinə yazılacaq.</div><textarea id="imp-json" rows="8" style="margin-top:8px;font-size:11px"></textarea>',
+    '<button class="btn danger" data-act="doImport">İdxal et</button>');
+}
+
+/* ---------- QUICK ADD ---------- */
+function quickAdd(){
+  const body = '<div class="row2">'+
+    '<button class="btn ghost" data-act="newTask">☑️ Tapşırıq</button>'+
+    '<button class="btn ghost" data-act="addExpenseToday">💸 Xərc</button>'+
+    '<button class="btn ghost" data-act="quickCig">🚬 +1 siqaret</button>'+
+    '<button class="btn ghost" data-act="quickWater">💧 +250 ml</button>'+
+    '<button class="btn ghost" data-act="quickWorkout">🏋️ Məşq</button>'+
+    '<button class="btn ghost" data-act="newHabit">↻ Vərdiş</button>'+
+  '</div>';
+  openModal('Sürətli əlavə', body);
+}
+
+/* =================================================================
+   EVENTS
+   ================================================================= */
+let pendingTaskDate = null;
+const ACTIONS = {
+  closeModal, quickAdd, openSettings, openProfile, openReview,
+  goTasks(){ route='tasks'; taskDate=todayStr(); render(); },
+  goPlan(){ route='plan'; render(); },
+  newTask(){ closeModal(); pendingTaskDate=null; taskForm({date: route==='tasks'?taskDate:todayStr()}); },
+  newTaskTomorrow(){ taskForm({date: addDays(todayStr(),1)}); },
+  openTask(el){ openTaskDetail(el.dataset.id); },
+  saveTask(el){ saveTask(el.dataset.id||null); },
+  deleteTask(el){
+    S.tasks.items = S.tasks.items.filter(t=>t.id!==el.dataset.id);
+    S.profile.pendingReview = S.profile.pendingReview.filter(x=>x.id!==el.dataset.id);
+    touch('tasks'); touch('profile'); closeModal(); render(); toast('Silindi', false);
+  },
+  toggleTask(el){ toggleTask(el.dataset.id, el.dataset.date); },
+  togTop3(el){
+    const t = S.tasks.items.find(x=>x.id===el.dataset.id); if(!t) return;
+    if(!t.top3 && tasksForDate(t.date).filter(x=>x.top3).length>=3){ toast('Maksimum 3 ulduz', false); return; }
+    t.top3 = !t.top3; touch('tasks'); render();
+  },
+  carryTask(el){
+    const t = S.tasks.items.find(x=>x.id===el.dataset.id); if(!t) return;
+    t.date = addDays(todayStr(),1); t.carried=(t.carried||0)+1;
+    touch('tasks'); render(); toast('Sabaha keçirildi (XP −30%)', false);
+  },
+  taskPrev(){ taskDate = addDays(taskDate,-1); render(); },
+  taskNext(){ taskDate = addDays(taskDate,1); render(); },
+  taskToday(){ taskDate = todayStr(); render(); },
+  rvPen(){ resolveReview(0,'pen'); },
+  rvExcuse(){ resolveReview(0,'excuse'); },
+  rvCarry(){ resolveReview(0,'carry'); },
+  newHabit(){ closeModal(); habitForm(); },
+  openHabit(el){ const h=S.habits.items.find(x=>x.id===el.dataset.id); if(h) habitForm(h); },
+  saveHabit(el){ saveHabit(el.dataset.id||null); },
+  deleteHabit(el){ S.habits.items = S.habits.items.filter(h=>h.id!==el.dataset.id); touch('habits'); closeModal(); render(); toast('Silindi', false); },
+  toggleHabit(el){ toggleHabit(el.dataset.id, el.dataset.date); },
+  jPrev(){ journalDate = addDays(journalDate,-1); ensureMonth(journalDate.slice(0,7)).then(render); render(); },
+  jNext(){ if(journalDate<todayStr()){ journalDate = addDays(journalDate,1); render(); } },
+  jToday(){ journalDate = todayStr(); render(); },
+  addExpense(){ expenseForm(); },
+  addIncome(){ incomeForm(); },
+  addExpenseToday(){ closeModal(); route='journal'; journalDate=todayStr(); render(); expenseForm(); },
+  saveExpense(){
+    const a = Number($('#ef-a').value);
+    if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
+    const day = getDay(journalDate, true);
+    day.exp.push({id:uid(), a, c:$('#ef-c').value, n:$('#ef-n').value.trim(), t:Date.now()});
+    journalXP(journalDate,'exp');
+    touch(dayKey(journalDate)); closeModal(); render();
+  },
+  saveIncome(){
+    const a = Number($('#if-a').value);
+    if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
+    const day = getDay(journalDate, true);
+    day.inc.push({id:uid(), a, n:$('#if-n').value.trim(), t:Date.now()});
+    journalXP(journalDate,'inc');
+    touch(dayKey(journalDate)); closeModal(); render();
+  },
+  delFin(el){
+    const day = getDay(journalDate, true);
+    if(el.dataset.kind==='exp') day.exp.splice(Number(el.dataset.i),1);
+    else day.inc.splice(Number(el.dataset.i),1);
+    touch(dayKey(journalDate)); render();
+  },
+  startWorkout(){ workoutStartForm(); },
+  saveWorkout(){
+    const day = getDay(journalDate, true);
+    day.workout = {dur: Number($('#wf-dur').value)||60, ex:[]};
+    S.profile.counters.workouts++;
+    journalXP(journalDate,'workout');
+    gainXP(8,'Məşq qeyd edildi 🏋️');
+    touch(dayKey(journalDate)); touch('profile'); closeModal(); render();
+  },
+  delWorkout(){
+    const day = getDay(journalDate, true);
+    day.workout = null;
+    S.profile.counters.workouts = Math.max(0, S.profile.counters.workouts-1);
+    touch(dayKey(journalDate)); touch('profile'); render();
+  },
+  addExercise(){ exerciseForm(); },
+  addSetRow(){
+    const w = $('#xf-sets');
+    const div = document.createElement('div');
+    div.className='ex-set';
+    div.innerHTML = '<input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal">';
+    w.appendChild(div);
+  },
+  saveExercise(){
+    const name = $('#xf-name').value.trim();
+    if(!name){ toast('Hərəkətin adını yaz', false); return; }
+    const sets = [];
+    document.querySelectorAll('#xf-sets .ex-set').forEach(row=>{
+      const r = Number(row.querySelector('.xf-r').value)||0;
+      const w = Number(row.querySelector('.xf-w').value)||0;
+      if(r>0) sets.push({r,w});
+    });
+    if(!sets.length){ toast('Ən azı bir set daxil et', false); return; }
+    const day = getDay(journalDate, true);
+    if(!day.workout) day.workout = {dur:60, ex:[]};
+    const ex = {name, sets};
+    day.workout.ex.push(ex);
+    touch(dayKey(journalDate));
+    if(isPR(ex)) toast('🏅 Yeni şəxsi rekord: '+name+'!', true);
+    closeModal(); render();
+  },
+  delEx(el){
+    const day = getDay(journalDate, true);
+    if(day.workout) day.workout.ex.splice(Number(el.dataset.i),1);
+    touch(dayKey(journalDate)); render();
+  },
+  cigPlus(){
+    const day = getDay(journalDate, true);
+    day.cigs = (day.cigs||0)+1;
+    journalXP(journalDate,'cigs');
+    touch(dayKey(journalDate)); render();
+  },
+  cigMinus(){
+    const day = getDay(journalDate, true);
+    if(day.cigs!=null && day.cigs>0) day.cigs--;
+    touch(dayKey(journalDate)); render();
+  },
+  cigZero(){
+    const day = getDay(journalDate, true);
+    day.cigs = 0;
+    journalXP(journalDate,'cigs');
+    gainXP(5,'Siqaretsiz gün 🚭');
+    touch(dayKey(journalDate)); render();
+    checkAchievements();
+  },
+  quickCig(){
+    closeModal();
+    const day = getDay(todayStr(), true);
+    day.cigs = (day.cigs||0)+1;
+    touch(dayKey(todayStr())); render();
+    toast('🚬 Qeyd edildi: '+day.cigs, false);
+  },
+  quickWater(){
+    closeModal();
+    const day = getDay(todayStr(), true);
+    day.water = (day.water||0)+250;
+    journalXP(todayStr(),'water');
+    touch(dayKey(todayStr())); render();
+    toast('💧 +250 ml ('+day.water+' ml)', true);
+    if(day.water>=(S.settings.waterGoal||2000) && !day.xpLogged.waterGoal){ day.xpLogged.waterGoal=1; gainXP(5,'Su hədəfi ✓'); }
+  },
+  quickWorkout(){ closeModal(); route='journal'; journalDate=todayStr(); render(); workoutStartForm(); },
+  water(el){
+    const day = getDay(journalDate, true);
+    day.water = Math.max(0,(day.water||0)+Number(el.dataset.v));
+    journalXP(journalDate,'water');
+    touch(dayKey(journalDate)); render();
+    if(day.water>=(S.settings.waterGoal||2000) && !day.xpLogged.waterGoal){ day.xpLogged.waterGoal=1; gainXP(5,'Su hədəfi ✓'); }
+  },
+  mood(el){
+    const day = getDay(journalDate, true);
+    day.mood = Number(el.dataset.v);
+    journalXP(journalDate,'mood');
+    touch(dayKey(journalDate)); render();
+  },
+  energy(el){
+    const day = getDay(journalDate, true);
+    day.energy = Number(el.dataset.v);
+    journalXP(journalDate,'energy');
+    touch(dayKey(journalDate)); render();
+  },
+  saveSettings(){
+    S.settings.currency = $('#st-cur').value.trim()||'₼';
+    S.settings.waterGoal = Number($('#st-water').value)||2000;
+    S.settings.cigLimit = Number($('#st-cig').value)||0;
+    const th = ($('#st-theme .on')||{dataset:{v:'system'}}).dataset.v;
+    S.settings.theme = th;
+    applyTheme();
+    touch('settings'); closeModal(); render(); toast('Yadda saxlanıldı ✓', true);
+  },
+  addMetric(){
+    const n = $('#st-mname').value.trim();
+    if(!n){ toast('Ad daxil et', false); return; }
+    S.settings.customMetrics = S.settings.customMetrics||[];
+    S.settings.customMetrics.push({id:uid(), name:n, unit:$('#st-munit').value.trim()});
+    touch('settings'); openSettings();
+  },
+  delMetric(el){
+    S.settings.customMetrics.splice(Number(el.dataset.i),1);
+    touch('settings'); openSettings();
+  },
+  exportData, importData,
+  doImport(){
+    try{
+      const d = JSON.parse($('#imp-json').value);
+      if(!d || !d.profile) throw 0;
+      S = d;
+      S.logs = d.logs||{};
+      ['profile','tasks','habits','settings'].forEach(k=>touch(k));
+      Object.keys(S.logs).forEach(ym=>touch('log-'+ym));
+      closeModal(); render(); renderHeader();
+      toast('İdxal edildi ✓', true);
+    }catch(e){ toast('Yanlış format', false); }
+  },
+};
+
+document.addEventListener('click', e => {
+  // segmented controls & weekday pickers inside modals
+  const segBtn = e.target.closest('.seg button, .wdays button');
+  if(segBtn && !segBtn.dataset.act){
+    const parent = segBtn.parentElement;
+    if(parent.classList.contains('seg')){
+      parent.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+      segBtn.classList.add('on');
+    } else {
+      segBtn.classList.toggle('on');
+    }
+    // dynamic show/hide for repeat/freq day pickers
+    if(parent.id==='tf-prio') return;
+    return;
+  }
+  const t3 = e.target.closest('#tf-top3');
+  if(t3){ const on = t3.dataset.on==='1'; t3.dataset.on = on?'0':'1'; t3.textContent = on?'Xeyr':'Bəli'; t3.classList.toggle('ghost', on); return; }
+  const tabBtn = e.target.closest('[data-tab]');
+  if(tabBtn){ route = tabBtn.dataset.tab; if(route==='tasks') taskDate=todayStr(); if(route==='journal') journalDate=todayStr(); render(); return; }
+  const actEl = e.target.closest('[data-act]');
+  if(actEl){
+    const fn = ACTIONS[actEl.dataset.act];
+    if(fn) fn(actEl);
+  }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if(el.id==='tf-repeat'){ $('#tf-days-wrap').style.display = el.value==='weekly'?'block':'none'; return; }
+  if(el.id==='hf-freq'){ $('#hf-days-wrap').style.display = el.value==='custom'?'block':'none'; return; }
+  const inp = el.dataset.input;
+  if(!inp) return;
+  const day = getDay(journalDate, true);
+  if(inp==='sleepBed' || inp==='sleepWake'){
+    day.sleep = day.sleep||{bed:'',wake:''};
+    if(inp==='sleepBed') day.sleep.bed = el.value; else day.sleep.wake = el.value;
+    if(day.sleep.bed && day.sleep.wake){ journalXP(journalDate,'sleep'); S.profile.counters.sleepLogs++; touch('profile'); }
+    touch(dayKey(journalDate)); render();
+  } else if(inp==='metric'){
+    const key = el.dataset.key;
+    const v = Math.max(0, Number(el.value)||0);
+    const old = day[key]||0;
+    day[key] = v;
+    if(key==='pages' && v>old){ S.profile.counters.pages += (v-old); touch('profile'); checkAchievements(); }
+    if(v>0) journalXP(journalDate, key);
+    touch(dayKey(journalDate));
+  } else if(inp==='customMetric'){
+    day.custom = day.custom||{};
+    day.custom[el.dataset.key] = Number(el.value)||0;
+    if(Number(el.value)>0) journalXP(journalDate,'c_'+el.dataset.key);
+    touch(dayKey(journalDate));
+  } else if(inp==='note'){
+    day.note = el.value.slice(0,2000);
+    touch(dayKey(journalDate));
+  } else if(inp==='goals'){
+    const tday = getDay(addDays(todayStr(),1), true);
+    tday.goals = el.value.slice(0,500);
+    touch(dayKey(addDays(todayStr(),1)));
+  }
+});
+
+/* ---------- theme ---------- */
+function applyTheme(){
+  const th = S.settings.theme||'system';
+  if(th==='system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', th);
+}
+
+/* ---------- boot ---------- */
+loadLocal();
+applyTheme();
+processPastDays();
+render();
+if(S.profile.pendingReview.length) setTimeout(openReview, 600);
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+// flush pending syncs when leaving
+document.addEventListener('visibilitychange', () => { if(document.hidden){ saveLocal(); flushSync(); } });
+</script>
+</body>
+</html>
