@@ -276,6 +276,32 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 .pr-flag{color:var(--gold);font-size:11px;font-weight:700}
 .offline-dot{width:7px;height:7px;border-radius:99px;background:var(--red);display:inline-block;margin-right:4px}
 .online-dot{width:7px;height:7px;border-radius:99px;background:var(--teal);display:inline-block;margin-right:4px}
+
+/* calendar */
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-wd{font-size:10px;color:var(--faint);text-align:center;padding:4px 0;font-weight:600}
+.cal-cell{aspect-ratio:1;border-radius:10px;background:var(--surface2);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px}
+.cal-cell.out{opacity:.2;border:none;background:transparent}
+.cal-cell.today{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.cal-cell .cnum{font-weight:600}
+.cal-cell .cdots{display:flex;gap:2px;min-height:5px}
+.cal-cell .cdot{width:5px;height:5px;border-radius:99px;background:var(--gold)}
+.cal-cell .cdot.ok{background:var(--teal)}
+.cal-cell .cdot.miss{background:var(--red)}
+
+/* toggle */
+.tgl{width:46px;height:28px;border-radius:99px;background:var(--chip);position:relative;transition:background .2s;flex:none;border:1px solid var(--line)}
+.tgl.on{background:var(--teal);border-color:var(--teal)}
+.tgl i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:99px;background:#fff;transition:left .2s;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.tgl.on i{left:20px}
+
+/* weekly report */
+.rep-grade{text-align:center;padding:8px 0 10px}
+.rep-grade .rg{font-size:42px}
+.rep-grade .rt{font-weight:600;margin-top:5px;font-size:15px}
+.rep-line{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.45}
+.rep-line:last-child{border-bottom:none}
+.rep-line .ri{flex:none}
 </style>
 
 <div id="app">
@@ -330,6 +356,7 @@ const fmtMoney = v => (Math.round(v*100)/100).toLocaleString('az') + ' ' + (S.se
 const fmtMin = m => { m = Math.round(m||0); const h = Math.floor(m/60); return h ? h+' s '+(m%60?m%60+' dəq':'') : m+' dəq'; };
 const weekStart = s => { const d = parseD(s); const wd = (d.getDay()+6)%7; d.setDate(d.getDate()-wd); return ds(d); };
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const r1 = v => Math.round(v*10)/10;
 
 const CATS = [
   {id:'sport', n:'İdman', i:'🏋️'}, {id:'work', n:'İş', i:'💼'}, {id:'edu', n:'Təhsil', i:'📚'},
@@ -344,8 +371,8 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, customMetrics:[], theme:'system', updatedAt:0}; }
-function blankDay(){ return {exp:[], inc:[], workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, customMetrics:[], theme:'system', updatedAt:0}; }
+function blankDay(){ return {exp:[], inc:[], food:[], workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
 
@@ -835,9 +862,132 @@ function sleepHours(day){
   return Math.round(mins/6)/10;
 }
 
+/* ---------- reminders / notifications ---------- */
+async function sysNotify(title, body){
+  try{
+    if(!('Notification' in window) || Notification.permission!=='granted') return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if(reg && reg.showNotification) reg.showNotification(title, {body, icon:'icon-180.png', badge:'icon-180.png'});
+    else new Notification(title, {body, icon:'icon-180.png'});
+  }catch(e){}
+}
+function checkReminders(){
+  if(!S.settings.notifEnabled) return;
+  const now = new Date();
+  const today = todayStr();
+  const hm = pad(now.getHours())+':'+pad(now.getMinutes());
+  let changed = false;
+  for(const t of S.tasks.items){
+    if(!t.rem || t.rem.fired || !t.rem.time) continue;
+    if(t.repeat==='none' && t.done) continue;
+    if(t.rem.date < today || (t.rem.date===today && t.rem.time<=hm)){
+      t.rem.fired = true; changed = true;
+      toast('⏰ Xatırlatma: '+t.name.slice(0,40), true);
+      sysNotify('⏰ Həyat OS', t.name + (t.time?' — saat '+t.time:''));
+    }
+  }
+  if(changed){ touch('tasks'); if(route==='tasks'||route==='dash') render(); }
+}
+
+/* ---------- exercise history ---------- */
+function allExNames(){
+  const set = new Set();
+  for(const ym of Object.keys(S.logs)){ const days = S.logs[ym].days||{};
+    for(const d of Object.keys(days)){ const w = days[d].workout;
+      if(w) for(const e of (w.ex||[])) if(e.name) set.add(e.name); } }
+  return Array.from(set).sort().slice(0,50);
+}
+function lastExInfo(name, beforeDate){
+  name = (name||'').toLowerCase().trim(); if(!name) return null;
+  let best = null;
+  for(const ym of Object.keys(S.logs)){ const days = S.logs[ym].days||{};
+    for(const d of Object.keys(days)){
+      if(d >= beforeDate) continue;
+      const w = days[d].workout; if(!w) continue;
+      for(const e of (w.ex||[])){
+        if((e.name||'').toLowerCase().trim() !== name) continue;
+        if(!best || d > best.date){
+          const maxW = Math.max(...(e.sets||[]).map(s=>Number(s.w)||0), 0);
+          const reps = (e.sets||[]).reduce((s,x)=>s+(Number(x.r)||0), 0);
+          best = {date:d, maxW, reps, setsStr:(e.sets||[]).map(s=>s.r+'×'+(s.w||0)+'kq').join(' · ')};
+        }
+      }
+    }}
+  return best;
+}
+
+/* ---------- weekly aggregate & report ---------- */
+function weekAgg(start){
+  let xp=0, lost=0, spend=0, cigs=0, cigD=0, sleep=0, slD=0, tasks=0, study=0,
+      workouts=0, pages=0, kcal=0, kcalD=0, planned=0, plannedDone=0, habDue=0, habDone=0;
+  for(let i=0;i<7;i++){
+    const d = addDays(start,i);
+    if(d>todayStr()) break;
+    const h = S.profile.xpHistory[d]; if(h){ xp+=h.e; lost+=h.l; }
+    spend += daySpend(d);
+    const day = getDay(d);
+    if(day){
+      if(day.cigs!=null){cigs+=day.cigs;cigD++;}
+      const sh=sleepHours(day); if(sh){sleep+=sh;slD++;}
+      study += (day.study||0);
+      if(day.workout) workouts++;
+      pages += (day.pages||0);
+      const k = (day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0);
+      if(k){kcal+=k;kcalD++;}
+    }
+    tasks += countDoneOn(d);
+    const due = tasksForDate(d); planned += due.length;
+    plannedDone += due.filter(t=>isTaskDone(t,d)).length;
+    for(const hb of S.habits.items){ if(habitDueOn(hb,d)){ habDue++; if(habitDone(hb,d)) habDone++; } }
+  }
+  return {xp, lost, spend, cigAvg:cigD?Math.round(cigs/cigD*10)/10:null, cigTotal:cigs,
+    sleepAvg:slD?Math.round(sleep/slD*10)/10:null, tasks, study, workouts, pages,
+    kcalAvg:kcalD?Math.round(kcal/kcalD):null, planned, plannedDone,
+    habPct: habDue?Math.round(habDone/habDue*100):null};
+}
+function buildReportHTML(startStr){
+  const w = weekAgg(startStr), pw = weekAgg(addDays(startStr,-7));
+  const gt = S.settings.gymTarget||4;
+  const lines = [];
+  const line = (icon, txt) => lines.push('<div class="rep-line"><span class="ri">'+icon+'</span><div>'+txt+'</div></div>');
+  let score = 0, parts = 0;
+  if(w.planned > 0){
+    const p = Math.round(w.plannedDone/w.planned*100); score += Math.min(p,100); parts++;
+    line('☑️','Tapşırıqlar: <b>'+w.plannedDone+'/'+w.planned+'</b> ('+p+'%) — '+(p>=80?'əla, davam! 💪':(p>=50?'ortababdır, sıxlaşdır.':'pox kimisən 💩')));
+  }
+  score += Math.min(w.workouts/gt*100,100); parts++;
+  line('🏋️','Zal: <b>'+w.workouts+'/'+gt+'</b> məşq — '+(w.workouts>=gt?'dəmir kimisən! 🔥':(w.workouts>=Math.ceil(gt/2)?'yarıdan çoxdur, bəsdirmə.':'bu həftə pox kimi olmusan 💩')));
+  if(w.habPct!=null){ score += w.habPct; parts++;
+    line('↻','Vərdişlər: <b>'+w.habPct+'%</b> — '+(w.habPct>=80?'möhkəmsən 👏':(w.habPct>=50?'orta — seriyaları qoru.':'dağılıb, yığış 💩')));
+  }
+  line('⭐','XP: <b>+'+w.xp+'</b>'+(w.lost?' / <span style="color:var(--red)">−'+w.lost+'</span>':'')+(pw.xp?' (keçən həftə: '+pw.xp+')':''));
+  if(w.cigAvg!=null){
+    const better = pw.cigAvg!=null && w.cigAvg < pw.cigAvg;
+    line('🚬','Siqaret: cəmi <b>'+w.cigTotal+'</b>, orta '+w.cigAvg+'/gün — '+(w.cigTotal===0?'tərtəmiz həftə! 🫁':(better?'azalır, düz yoldasan 👍':'azalmır — ciyərlərini düşün.')));
+  }
+  line('💸','Xərc: <b>'+fmtMoney(w.spend)+'</b>'+(pw.spend?' (keçən həftə: '+fmtMoney(pw.spend)+')':''));
+  if(w.sleepAvg!=null) line('😴','Yuxu: orta <b>'+w.sleepAvg+' saat</b> — '+(w.sleepAvg>=7?'bərpa yaxşıdır.':'az yatırsan, nəticələrə vurur.'));
+  if(w.kcalAvg!=null) line('🍽️','Qida: orta <b>'+w.kcalAvg+' kkal/gün</b> (hədəf '+(S.settings.kcalGoal||2500)+')');
+  if(w.pages) line('📖','Oxu: <b>'+w.pages+'</b> səhifə');
+  if(w.study) line('🎓','Dərs: <b>'+fmtMin(w.study)+'</b>');
+  const avg = parts ? Math.round(score/parts) : 0;
+  const g = avg>=85?['🏆','Əla həftə! Belə davam.']:avg>=65?['👍','Yaxşı həftədir, amma boşluqlar var.']:avg>=40?['😬','Ortadan aşağı — özünü yığışdır.']:['💩','Bu həftə ümumiyyətlə pox kimi olmusan. Gələn həftə təmiz vərəqdir — sübut elə.'];
+  return '<div class="rep-grade"><div class="rg">'+g[0]+'</div><div class="rt">'+avg+'/100 — '+g[1]+'</div><div class="note-sm" style="margin-top:4px">'+fmtShort(startStr)+' – '+fmtShort(addDays(startStr,6))+'</div></div>'+lines.join('');
+}
+function openWeekReport(wkOpt){
+  const cur = weekStart(todayStr());
+  const wk = wkOpt || cur;
+  const body = '<div class="seg" style="margin-bottom:12px">'+
+    '<button type="button" data-act="repWeek" data-week="'+addDays(cur,-7)+'" class="'+(wk!==cur?'on':'')+'">Keçən həftə</button>'+
+    '<button type="button" data-act="repWeek" data-week="'+cur+'" class="'+(wk===cur?'on':'')+'">Bu həftə</button></div>'+
+    buildReportHTML(wk);
+  openModalRaw('📋 Həftəlik hesabat', body);
+}
+
 /* =================================================================
    VIEWS
    ================================================================= */
+let calMonth = todayStr().slice(0,7);
 let route = 'dash';
 let taskDate = todayStr();
 let journalDate = todayStr();
@@ -850,6 +1000,7 @@ function render(){
   else if(route==='journal') v.innerHTML = vJournal();
   else if(route==='stats') v.innerHTML = vStats();
   else if(route==='plan') v.innerHTML = vPlan();
+  else if(route==='cal') v.innerHTML = vCal();
   document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab===route));
   renderHeader();
 }
@@ -882,6 +1033,13 @@ function vDash(){
   if(S.profile.pendingReview.length){
     html += '<div class="banner" data-act="openReview">⚠️ <div><b>'+S.profile.pendingReview.length+' buraxılmış tapşırıq</b> nəzərdən keçirilməlidir — toxun</div></div>';
   }
+  const dow = new Date().getDay();
+  if(dow===0 || dow===1){
+    const repWeek = dow===0 ? weekStart(today) : weekStart(addDays(today,-7));
+    if(S.profile.lastReportShown !== repWeek){
+      html += '<div class="banner" style="background:var(--gold-soft);border-color:var(--gold)" data-act="openReportBanner" data-week="'+repWeek+'">📋 <div><span style="font-weight:600;color:var(--gold)">Həftəlik hesabat hazırdır</span> — toxun, gör həftə necə keçib</div></div>';
+    }
+  }
   html += '<div class="card"><div class="hero">'+
     '<div class="ring"><svg width="96" height="96" viewBox="0 0 96 96">'+
       '<circle cx="48" cy="48" r="42" fill="none" stroke="var(--chip)" stroke-width="8"/>'+
@@ -906,6 +1064,13 @@ function vDash(){
     tile('😴 Yuxu', wk?wk+' s':'—','', wk>=7?'good':'')+
     tile('🏋️ Məşq', day.workout?'✓ '+fmtMin(day.workout.dur):'—','', day.workout?'good':'')+
     tile('📖 Oxu', (day.pages||0)+' səh','','')+
+  '</div>';
+  const kcalT = (day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0);
+  const protT = r1((day.food||[]).reduce((s,x)=>s+(Number(x.p)||0),0));
+  html += '<div class="row3" style="margin-top:10px">'+
+    tile('🍽️ Kalori', Math.round(kcalT), 'hədəf '+(S.settings.kcalGoal||2500), kcalT>0&&kcalT<=(S.settings.kcalGoal||2500)?'good':'')+
+    tile('🥩 Zülal', protT+' q','','')+
+    tile('👣 Addım', day.steps||0,'','')+
   '</div>';
 
   // tasks today
@@ -963,6 +1128,7 @@ function taskRow(t, dateStr){
         '<span class="chip p'+(t.prio||2)+'">'+prioName(t.prio)+'</span>'+
         (t.time?'<span class="chip">🕐 '+esc(t.time)+'</span>':'')+
         (t.dur?'<span>'+fmtMin(t.dur)+'</span>':'')+
+        (t.rem&&!t.rem.fired?'<span class="chip">⏰ '+esc(t.rem.time)+'</span>':'')+
         (t.repeat!=='none'?'<span>↻</span>':'')+
         ((t.carried||0)>0?'<span style="color:var(--red)">keçirilib ×'+t.carried+'</span>':'')+
       '</div>'+
@@ -991,6 +1157,7 @@ function vTasks(){
     '<button class="iconbtn" data-act="taskPrev">‹</button>'+
     '<div class="dn-t">'+(isToday?'Bu gün':(d===addDays(todayStr(),1)?'Sabah':fmtShort(d)))+'<span>'+fmtDate(d)+'</span></div>'+
     '<button class="iconbtn" data-act="taskNext">›</button>'+
+    '<button class="iconbtn" data-act="openCal" title="təqvim">📅</button>'+
     (isToday?'':'<button class="iconbtn" data-act="taskToday" title="bu gün">●</button>')+
   '</div>';
   const top3 = tasks.filter(t=>t.top3);
@@ -1005,6 +1172,31 @@ function vTasks(){
   html += '<button class="btn ghost" style="margin-top:9px" data-act="goPlan">📋 Sabahın planı</button>';
   return html;
 }
+function vCal(){
+  const [y,m] = calMonth.split('-').map(Number);
+  const dim = new Date(y, m, 0).getDate();
+  const off = (new Date(y, m-1, 1).getDay()+6)%7;
+  const today = todayStr();
+  let cells = '';
+  for(let i=0;i<off;i++) cells += '<div class="cal-cell out"></div>';
+  for(let d=1; d<=dim; d++){
+    const dstr = calMonth+'-'+pad(d);
+    const due = tasksForDate(dstr);
+    let dots = '<div class="cdots"></div>';
+    if(due.length){
+      const done = due.filter(t=>isTaskDone(t,dstr)||isTaskExcused(t,dstr)).length;
+      const cls = done===due.length ? 'ok' : (dstr<today ? 'miss' : '');
+      dots = '<div class="cdots">'+Array(Math.min(due.length,3)).fill('<div class="cdot '+cls+'"></div>').join('')+'</div>';
+    }
+    cells += '<div class="cal-cell'+(dstr===today?' today':'')+'" data-act="calDay" data-date="'+dstr+'"><span class="cnum">'+d+'</span>'+dots+'</div>';
+  }
+  return '<div class="daynav">'+
+    '<button class="iconbtn" data-act="calPrev">‹</button>'+
+    '<div class="dn-t">'+MONTHS[m-1]+' '+y+'<span>təqvim</span></div>'+
+    '<button class="iconbtn" data-act="calNext">›</button></div>'+
+    '<div class="card"><div class="cal-grid">'+[1,2,3,4,5,6,0].map(w=>'<div class="cal-wd">'+WD[w]+'</div>').join('')+cells+'</div>'+
+    '<div class="note-sm" style="margin-top:10px">Günə toxun → həmin günün tapşırıqları açılır, orada yenisini əlavə edə bilərsən.<br>🟡 planlı · 🟢 hamısı tamam · 🔴 buraxılmış</div></div>';
+}
 function taskForm(t){
   t = t || {};
   const isNew = !t.id;
@@ -1016,6 +1208,8 @@ function taskForm(t){
     '<label>Vaciblik</label><div class="seg" id="tf-prio">'+[1,2,3].map(p=>'<button type="button" data-v="'+p+'" class="'+((t.prio||2)===p?'on':'')+'">'+prioName(p)+'</button>').join('')+'</div>'+
     '<div class="row2"><div><label>Tarix</label><input type="date" id="tf-date" value="'+esc(d)+'"></div>'+
     '<div><label>Saat (istəyə bağlı)</label><input type="time" id="tf-time" value="'+esc(t.time||'')+'"></div></div>'+
+    '<div class="row2"><div><label>⏰ Xatırlatma tarixi</label><input type="date" id="tf-remdate" value="'+esc(t.rem?t.rem.date:'')+'"></div>'+
+    '<div><label>⏰ Xatırlatma saatı</label><input type="time" id="tf-remtime" value="'+esc(t.rem?t.rem.time:'')+'"></div></div>'+
     '<div class="row2"><div><label>Müddət (dəq)</label><input type="number" id="tf-dur" min="0" max="600" value="'+(t.dur||'')+'" placeholder="30"></div>'+
     '<div><label>Xüsusi cəza (XP)</label><input type="number" id="tf-pen" min="0" max="200" value="'+(t.pen!=null?t.pen:'')+'" placeholder="avto"></div></div>'+
     '<label>Təkrar</label><select id="tf-repeat">'+
@@ -1051,6 +1245,8 @@ function saveTask(id){
     pen: $('#tf-pen').value===''?null:Number($('#tf-pen').value),
     repeat, days: repeat==='weekly'?days:[], top3
   };
+  const remTime = $('#tf-remtime').value;
+  data.rem = remTime ? {date: ($('#tf-remdate').value || date), time: remTime, fired:false} : null;
   if(repeat==='weekly' && !days.length){ toast('Həftənin günlərini seç', false); return; }
   if(id){
     const t = S.tasks.items.find(x=>x.id===id);
@@ -1061,6 +1257,7 @@ function saveTask(id){
   touch('tasks');
   closeModal(); render();
   toast('Tapşırıq yadda saxlanıldı ✓', true);
+  if(data.rem && !S.settings.notifEnabled) setTimeout(()=>toast('🔔 Xatırlatmanın işləməsi üçün Tənzimləmələrdə bildirişləri aç', false), 900);
 }
 function openTaskDetail(id){
   const t = S.tasks.items.find(x=>x.id===id); if(!t) return;
@@ -1192,6 +1389,16 @@ function vJournal(){
   } else html += '<div class="empty">Qeyd yoxdur</div>';
   html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExpense">+ Xərc</button><button class="btn ghost sm" style="flex:1" data-act="addIncome">+ Gəlir</button></div></div>';
 
+  // Nutrition
+  const food = day.food||[];
+  const ftot = food.reduce((s,x)=>({k:s.k+(Number(x.k)||0),p:s.p+(Number(x.p)||0),c:s.c+(Number(x.c)||0),f:s.f+(Number(x.f)||0),fib:s.fib+(Number(x.fib)||0)}),{k:0,p:0,c:0,f:0,fib:0});
+  html += '<div class="card"><h3>🍽️ Qida <span class="r">'+Math.round(ftot.k)+' / '+(S.settings.kcalGoal||2500)+' kkal</span></h3>';
+  if(food.length){
+    html += food.map((x,i)=>'<div class="frow"><span>🍽️</span><div style="min-width:0"><div>'+esc(x.name)+'</div><div style="font-size:11px;color:var(--faint)">Z '+(x.p||0)+'q · K '+(x.c||0)+'q · Y '+(x.f||0)+'q · Lif '+(x.fib||0)+'q</div></div><span class="fa">'+(x.k||0)+' kkal</span><button class="fx" data-act="delFood" data-i="'+i+'">✕</button></div>').join('');
+    html += '<div class="note-sm">Günün cəmi: 🥩 Zülal <b>'+r1(ftot.p)+'q</b> · 🍚 Karbohidrat <b>'+r1(ftot.c)+'q</b> · 🧈 Yağ <b>'+r1(ftot.f)+'q</b> · 🌾 Lif <b>'+r1(ftot.fib)+'q</b></div>';
+  } else html += '<div class="empty">Qida qeydi yoxdur</div>';
+  html += '<button class="btn ghost sm" style="width:100%;margin-top:10px" data-act="addFood">+ Yemək əlavə et</button></div>';
+
   // Workout
   html += '<div class="card"><h3>🏋️ İdman '+(day.workout?'<span class="r">✓ '+fmtMin(day.workout.dur)+'</span>':'')+'</h3>';
   if(day.workout){
@@ -1284,7 +1491,9 @@ function incomeForm(){
   openModal('Gəlir əlavə et', body, '<button class="btn teal" data-act="saveIncome">Əlavə et</button>');
 }
 function exerciseForm(){
-  const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" placeholder="Məs: Bench press">'+
+  const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" list="exnames" placeholder="Məs: Bench press">'+
+    '<datalist id="exnames">'+allExNames().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
+    '<div id="xf-last" class="note-sm"></div>'+
     '<label>Setlər</label><div id="xf-sets">'+
     '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal"></div></div>'+
     '<button class="btn ghost sm" style="margin-top:8px" data-act="addSetRow">+ Set</button>';
@@ -1294,6 +1503,16 @@ function workoutStartForm(){
   const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wf-dur" min="0" value="60" inputmode="numeric">'+
     '<div class="note-sm">Sonra hərəkətləri bir-bir əlavə edə bilərsən.</div>';
   openModal('Məşqi qeyd et', body, '<button class="btn teal" data-act="saveWorkout">Başla</button>');
+}
+
+function foodForm(){
+  const body = '<label>Yeməyin adı *</label><input id="ff-name" maxlength="60" placeholder="Məs: Toyuq + düyü">'+
+    '<label>Kalori (kkal) *</label><input type="number" id="ff-k" min="0" inputmode="numeric" placeholder="450">'+
+    '<div class="row2"><div><label>🥩 Zülal (q)</label><input type="number" id="ff-p" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>'+
+    '<div><label>🍚 Karbohidrat (q)</label><input type="number" id="ff-c" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>'+
+    '<div class="row2"><div><label>🧈 Yağ (q)</label><input type="number" id="ff-f" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>'+
+    '<div><label>🌾 Lif (q)</label><input type="number" id="ff-fib" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>';
+  openModal('Yemək əlavə et', body, '<button class="btn teal" data-act="saveFood">Əlavə et</button>');
 }
 
 /* ---------- PLAN (tomorrow) VIEW ---------- */
@@ -1354,22 +1573,9 @@ function vStats(){
   const cats = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
   const maxCat = cats.length?cats[0][1]:1;
 
-  // weekly comparison
+  // weekly comparison (global weekAgg)
   const wkS = weekStart(todayStr());
   const pwkS = addDays(wkS,-7);
-  function weekAgg(start){
-    let xp=0, spend=0, cigs=0, cigD=0, sleep=0, slD=0, tasks=0, study=0;
-    for(let i=0;i<7;i++){
-      const d = addDays(start,i);
-      if(d>todayStr()) break;
-      const h = S.profile.xpHistory[d]; if(h) xp+=h.e;
-      spend += daySpend(d);
-      const day = getDay(d);
-      if(day){ if(day.cigs!=null){cigs+=day.cigs;cigD++;} const sh=sleepHours(day); if(sh){sleep+=sh;slD++;} study+=(day.study||0); }
-      tasks += countDoneOn(d);
-    }
-    return {xp, spend, cigAvg:cigD?Math.round(cigs/cigD*10)/10:null, sleepAvg:slD?Math.round(sleep/slD*10)/10:null, tasks, study};
-  }
   const cur = weekAgg(wkS), prev = weekAgg(pwkS);
   function cmpRow(name, a, b, fmt, lowerBetter){
     const f = fmt||(x=>x==null?'—':x);
@@ -1390,6 +1596,8 @@ function vStats(){
   '</div>';
   html += '<div class="card"><h3>🚬 Siqaret — son 14 gün</h3>'+svgLine(cigVals, labels, {color:'var(--red)'})+'</div>';
   html += '<div class="card"><h3>😴 Yuxu (saat) — son 14 gün</h3>'+svgBars(sleepVals, labels, {color:'var(--blue)', fmt:v=>v||''})+'</div>';
+  const kcalVals = days14.map(d=>{const day=getDay(d); return day?Math.round((day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0)):0;});
+  html += '<div class="card"><h3>🍽️ Kalori — son 14 gün</h3>'+svgBars(kcalVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
   html += '<div class="card"><h3>🎓 Dərs (saat) — son 14 gün</h3>'+svgBars(studyVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
 
   // habits
@@ -1411,6 +1619,7 @@ function vStats(){
     cmpRow('Dərs (dəq)', cur.study, prev.study)+
   '</table></div>';
 
+  html += '<button class="btn" style="margin-bottom:9px" data-act="openReport">📋 Həftəlik hesabat</button>';
   html += '<button class="btn ghost" data-act="openProfile">🏆 Profil və nailiyyətlər</button>';
   return html;
 }
@@ -1455,6 +1664,10 @@ function openSettings(){
     '<label>Valyuta</label><input id="st-cur" maxlength="4" value="'+esc(st.currency||'₼')+'">'+
     '<div class="row2"><div><label>Su hədəfi (ml)</label><input type="number" id="st-water" min="500" step="250" value="'+(st.waterGoal||2000)+'"></div>'+
     '<div><label>Siqaret limiti</label><input type="number" id="st-cig" min="0" value="'+(st.cigLimit!=null?st.cigLimit:10)+'"></div></div>'+
+    '<div class="row2"><div><label>Kalori hədəfi (kkal)</label><input type="number" id="st-kcal" min="800" step="50" value="'+(st.kcalGoal||2500)+'"></div>'+
+    '<div><label>Həftəlik zal hədəfi</label><input type="number" id="st-gym" min="1" max="7" value="'+(st.gymTarget||4)+'"></div></div>'+
+    '<div class="setrow" style="margin-top:12px"><span style="flex:1">🔔 Bildirişlər (xatırlatmalar)</span><button type="button" class="tgl'+(st.notifEnabled?' on':'')+'" data-act="toggleNotif" aria-label="bildirişləri aç/bağla"><i></i></button></div>'+
+    '<div class="note-sm">Xatırlatma vaxtı çatanda tətbiq bildiriş göstərir. Qeyd: bildirişin gəlməsi üçün tətbiq açıq olmalıdır — bağlı olubsa, növbəti açılışda gecikmiş xatırlatmalar göstərilir.</div>'+
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
       [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div class="section-t">Xüsusi göstəricilər</div>'+
@@ -1602,9 +1815,18 @@ const ACTIONS = {
     const day = getDay(journalDate, true);
     if(!day.workout) day.workout = {dur:60, ex:[]};
     const ex = {name, sets};
+    const last = lastExInfo(name, journalDate);
     day.workout.ex.push(ex);
     touch(dayKey(journalDate));
+    const nowMax = Math.max(...sets.map(s=>Number(s.w)||0), 0);
+    const nowReps = sets.reduce((s,x)=>s+(Number(x.r)||0), 0);
     if(isPR(ex)) toast('🏅 Yeni şəxsi rekord: '+name+'!', true);
+    else if(last){
+      if(nowMax > last.maxW) toast('📈 Artım: '+last.maxW+' → '+nowMax+' kq. Halaldır! 💪', true);
+      else if(nowMax < last.maxW) toast('📉 Keçən dəfə ('+fmtShort(last.date)+') '+last.maxW+' kq idi, bu gün '+nowMax+'. Pox kimisən 💩', false);
+      else if(nowReps > last.reps) toast('📈 Eyni çəki, daha çox təkrar ('+last.reps+' → '+nowReps+') — irəliləyiş var 👍', true);
+      else toast('😒 Keçən dəfə də eyni idi ('+(last.maxW?last.maxW+' kq':last.reps+' təkrar')+'). Artım yoxdur — pox kimisən 💩', false);
+    }
     closeModal(); render();
   },
   delEx(el){
@@ -1671,6 +1893,8 @@ const ACTIONS = {
     S.settings.currency = $('#st-cur').value.trim()||'₼';
     S.settings.waterGoal = Number($('#st-water').value)||2000;
     S.settings.cigLimit = Number($('#st-cig').value)||0;
+    S.settings.kcalGoal = Number($('#st-kcal').value)||2500;
+    S.settings.gymTarget = clamp(Number($('#st-gym').value)||4, 1, 7);
     const th = ($('#st-theme .on')||{dataset:{v:'system'}}).dataset.v;
     S.settings.theme = th;
     applyTheme();
@@ -1686,6 +1910,42 @@ const ACTIONS = {
   delMetric(el){
     S.settings.customMetrics.splice(Number(el.dataset.i),1);
     touch('settings'); openSettings();
+  },
+  addFood(){ foodForm(); },
+  saveFood(){
+    const name = $('#ff-name').value.trim();
+    const k = Number($('#ff-k').value);
+    if(!name || $('#ff-k').value==='' || !(k>=0)){ toast('Ad və kalori daxil et', false); return; }
+    const day = getDay(journalDate, true);
+    day.food = day.food||[];
+    day.food.push({id:uid(), name, k, p:Number($('#ff-p').value)||0, c:Number($('#ff-c').value)||0, f:Number($('#ff-f').value)||0, fib:Number($('#ff-fib').value)||0});
+    journalXP(journalDate,'food');
+    touch(dayKey(journalDate)); closeModal(); render();
+  },
+  delFood(el){
+    const day = getDay(journalDate, true);
+    (day.food||[]).splice(Number(el.dataset.i),1);
+    touch(dayKey(journalDate)); render();
+  },
+  openCal(){ calMonth = (route==='tasks'?taskDate:todayStr()).slice(0,7); route='cal'; render(); },
+  calPrev(){ const [y,m]=calMonth.split('-').map(Number); const d=new Date(y,m-2,1); calMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
+  calNext(){ const [y,m]=calMonth.split('-').map(Number); const d=new Date(y,m,1); calMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
+  calDay(el){ taskDate = el.dataset.date; route='tasks'; render(); },
+  toggleNotif(el){
+    S.settings.notifEnabled = !S.settings.notifEnabled;
+    el.classList.toggle('on', S.settings.notifEnabled);
+    if(S.settings.notifEnabled && 'Notification' in window && Notification.permission==='default'){
+      Notification.requestPermission();
+    }
+    touch('settings');
+    if(S.settings.notifEnabled) checkReminders();
+  },
+  openReport(){ openWeekReport(); },
+  repWeek(el){ openWeekReport(el.dataset.week); },
+  openReportBanner(el){
+    S.profile.lastReportShown = el.dataset.week;
+    touch('profile'); render();
+    openWeekReport(el.dataset.week);
   },
   exportData, importData,
   doImport(){
@@ -1725,6 +1985,13 @@ document.addEventListener('click', e => {
   if(actEl){
     const fn = ACTIONS[actEl.dataset.act];
     if(fn) fn(actEl);
+  }
+});
+document.addEventListener('input', e => {
+  if(e.target.id==='xf-name'){
+    const el = $('#xf-last'); if(!el) return;
+    const info = lastExInfo(e.target.value, journalDate);
+    el.textContent = info ? ('Son dəfə ('+fmtShort(info.date)+'): '+info.setsStr) : '';
   }
 });
 document.addEventListener('change', e => {
@@ -1775,6 +2042,8 @@ applyTheme();
 processPastDays();
 render();
 if(S.profile.pendingReview.length) setTimeout(openReview, 600);
+setTimeout(checkReminders, 1500);
+setInterval(checkReminders, 30000);
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
