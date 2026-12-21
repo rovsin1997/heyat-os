@@ -1813,6 +1813,8 @@ function quickAdd(){
     '<button class="btn ghost" data-act="quickWater">💧 +250 ml</button>'+
     '<button class="btn ghost" data-act="quickWorkout">🏋️ Məşq</button>'+
     '<button class="btn ghost" data-act="newHabit">↻ Vərdiş</button>'+
+    '<button class="btn ghost" data-act="quickEng">🇬🇧 İngilis dili</button>'+
+    '<button class="btn ghost" data-act="quickFood">🍽️ Yemək</button>'+
   '</div>';
   openModal('Sürətli əlavə', body);
 }
@@ -2056,6 +2058,31 @@ const ACTIONS = {
     touch('profile'); render();
     openWeekReport(el.dataset.week);
   },
+  quickEng(){
+    closeModal();
+    const day = getDay(todayStr(), true);
+    const e = day.eng||{min:0,words:0,note:''};
+    const body = '<div class="note-sm" style="margin-bottom:4px">Bu günə əlavə olunur (hazırda: '+(e.min||0)+' dəq · '+(e.words||0)+' söz)</div>'+
+      '<div class="row2"><div><label>⏱️ Məşğələ (dəq)</label><input type="number" id="qe-min" min="0" inputmode="numeric" placeholder="30"></div>'+
+      '<div><label>🆕 Yeni söz</label><input type="number" id="qe-words" min="0" inputmode="numeric" placeholder="0"></div></div>'+
+      '<label>Nə öyrəndin?</label><input id="qe-note" maxlength="200" placeholder="istəyə bağlı">';
+    openModal('🇬🇧 İngilis dili', body, '<button class="btn" data-act="saveQuickEng">Əlavə et</button>');
+  },
+  saveQuickEng(){
+    const m = Number($('#qe-min').value)||0;
+    const w = Number($('#qe-words').value)||0;
+    const n = $('#qe-note').value.trim();
+    if(!m && !w && !n){ toast('Heç nə daxil etməmisən', false); return; }
+    const day = getDay(todayStr(), true);
+    day.eng = day.eng||{min:0,words:0,note:''};
+    day.eng.min = (day.eng.min||0) + m;
+    day.eng.words = (day.eng.words||0) + w;
+    if(n) day.eng.note = (day.eng.note ? day.eng.note + ' · ' : '') + n;
+    journalXP(todayStr(),'eng');
+    touch(dayKey(todayStr())); closeModal(); render();
+    toast('🇬🇧 Qeyd edildi: '+(day.eng.min||0)+' dəq · '+(day.eng.words||0)+' söz', true);
+  },
+  quickFood(){ closeModal(); route='journal'; journalDate=todayStr(); render(); foodForm(); },
   tcConfirm(el){
     const v = $('#tc-time').value;
     if(!v){ toast('Saatı daxil et', false); return; }
