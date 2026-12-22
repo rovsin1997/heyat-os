@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '18';
+const APP_VER = '19';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -387,8 +387,8 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
-function blankDay(){ return {exp:[], inc:[], food:[], eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function blankDay(){ return {exp:[], inc:[], food:[], burn:0, eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
 
@@ -799,6 +799,36 @@ function smokeFreeDays(){
   if(!anyLog) return 0;
   if(!last) return Math.max(0, dayDiff(S.profile.firstDay, todayStr()));
   return Math.max(0, dayDiff(last, todayStr()));
+}
+
+/* ---------- energy balance (BMR/TDEE) ---------- */
+function bmr(){
+  const b = S.settings.body;
+  if(!b || !b.w || !b.h || !b.age) return null;
+  return Math.round(b.sex==='f' ? 10*b.w + 6.25*b.h - 5*b.age - 161 : 10*b.w + 6.25*b.h - 5*b.age + 5);
+}
+function tdee(){
+  const base = bmr(); if(base==null) return null;
+  return Math.round(base * ((S.settings.body && S.settings.body.act) || 1.4));
+}
+function kcalNet(day){
+  const t = tdee(); if(t==null || !day) return null;
+  const inn = (day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0);
+  const brn = Number(day.burn)||0;
+  if(!inn && !brn) return null;
+  return Math.round(inn - t - brn);
+}
+function netVerdict(net){
+  if(net <= -200) return {t:'arıqlayırsan 📉', w:'arıqlayırsan', c:'var(--teal)'};
+  if(net >= 200) return {t:'kökəlirsən 📈', w:'kökəlirsən', c:'var(--red)'};
+  return {t:'balansdasan ⚖️', w:'balans', c:'var(--gold)'};
+}
+function verdictToast(){
+  if(journalDate !== todayStr()) return;
+  const day = getDay(todayStr()); const net = kcalNet(day);
+  if(net==null) return;
+  const v = netVerdict(net);
+  toast('⚡ Enerji balansı: '+(net>0?'+':'')+net+' kkal — '+v.t, net <= -200);
 }
 
 /* ---------- journal XP ---------- */
@@ -1355,7 +1385,11 @@ function vDash(){
     tile('🏋️ Məşq', day.workout?'✓ '+fmtMin(day.workout.dur):'—','', day.workout?'good':'')+
   '</div>';
   html += '<div class="row3" style="margin-top:10px">'+
-    tile('🍽️ Kalori', Math.round(kcalT), 'hədəf '+(S.settings.kcalGoal||2500), kcalT>0&&kcalT<=(S.settings.kcalGoal||2500)?'good':'')+
+    (function(){
+      const dnet = kcalNet(day);
+      if(dnet != null){ const v = netVerdict(dnet); return tile('🍽️ Kalori', Math.round(kcalT), (dnet>0?'+':'')+dnet+' · '+v.w, dnet<=-200?'good':(dnet>=200?'warn':'')); }
+      return tile('🍽️ Kalori', Math.round(kcalT), 'hədəf '+(S.settings.kcalGoal||2500), kcalT>0&&kcalT<=(S.settings.kcalGoal||2500)?'good':'');
+    })()+
     tile('🥩 Zülal', protT+' q','','')+
     tile('📖 Oxu', (day.pages||0)+' səh','','')+
   '</div>';
@@ -1793,6 +1827,22 @@ function vJournal(){
     html += food.map((x,i)=>'<div class="frow"><span>🍽️</span><div style="min-width:0"><div>'+esc(x.name)+'</div><div style="font-size:11px;color:var(--faint)">Z '+(x.p||0)+'q · K '+(x.c||0)+'q · Y '+(x.f||0)+'q · Lif '+(x.fib||0)+'q</div></div><span class="fa">'+(x.k||0)+' kkal</span><button class="fx" data-act="delFood" data-i="'+i+'">✕</button></div>').join('');
     html += '<div class="note-sm">Günün cəmi: 🥩 Zülal <b>'+r1(ftot.p)+'q</b> · 🍚 Karbohidrat <b>'+r1(ftot.c)+'q</b> · 🧈 Yağ <b>'+r1(ftot.f)+'q</b> · 🌾 Lif <b>'+r1(ftot.fib)+'q</b></div>';
   } else html += '<div class="empty">Qida qeydi yoxdur</div>';
+  html += jfield('🔥 Yandırılan (məşq)','burn',day.burn,'kkal');
+  if(day.workout && !(Number(day.burn)>0)){
+    const bEst = Math.round((day.workout.dur||60)*6);
+    html += '<div class="note-sm">Bugünkü məşqə görə təxmini: ~'+bEst+' kkal <button class="btn sm ghost" style="margin-left:6px" data-act="applyBurnEst" data-v="'+bEst+'">tətbiq et</button></div>';
+  }
+  const tdJ = tdee();
+  if(tdJ != null){
+    const innJ = Math.round(ftot.k), brnJ = Number(day.burn)||0;
+    if(innJ > 0 || brnJ > 0){
+      const netJ = Math.round(innJ - tdJ - brnJ);
+      const vJ = netVerdict(netJ);
+      html += '<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--surface2);font-size:12.5px;line-height:1.6">⚡ <b>Enerji balansı:</b> qəbul '+innJ+' − metabolizm '+tdJ+' − məşq '+brnJ+' = <b style="color:'+vJ.c+'">'+(netJ>0?'+':'')+netJ+' kkal</b><br>Nəticə: <b style="color:'+vJ.c+'">'+vJ.t+'</b></div>';
+    }
+  } else {
+    html += '<div class="note-sm" style="margin-top:8px">⚡ Arıqlama/kökəlmə analizi üçün <button class="fx" style="color:var(--gold);padding:0;font-size:12px" data-act="openSettings">Tənzimləmələrdə</button> bədən məlumatlarını (çəki, boy, yaş) doldur.</div>';
+  }
   html += '<button class="btn ghost sm" style="width:100%;margin-top:10px" data-act="addFood">+ Yemək əlavə et</button></div>';
 
   // Workout
@@ -2053,7 +2103,11 @@ function vStats(){
   html += '<div class="card"><h3>😴 Yuxu (saat) — son 14 gün</h3>'+svgBars(sleepVals, labels, {color:'var(--blue)', fmt:v=>v||''})+
     (slpN?'<div class="note-sm" style="margin-top:8px">Son 30 gün ('+slpN+' qeyd): orta <b>'+r1(slpH/slpN)+' saat</b> · orta yatma <b>'+fmtHM(bedM/slpN)+'</b> · orta oyanma <b>'+fmtHM(wakeM/slpN)+'</b> · 7+ saatlıq günlər: <b>'+Math.round(good7/slpN*100)+'%</b>'+(slpH/slpN<7?' — az yatırsan, bərpa zəifdir 😴':' — rejim yaxşıdır 👏')+'</div>':'<div class="note-sm">Yuxu qeydi az — jurnalda yatma/oyanma saatlarını yaz.</div>')+'</div>';
   const kcalVals = days14.map(d=>{const day=getDay(d); return day?Math.round((day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0)):0;});
-  html += '<div class="card"><h3>🍽️ Kalori — son 14 gün</h3>'+svgBars(kcalVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
+  let netSum=0, netN=0;
+  for(let i=0;i<7;i++){ const dN = getDay(addDays(todayStr(),-i)); const nn = kcalNet(dN); if(nn!=null){ netSum+=nn; netN++; } }
+  const avgNet = netN ? Math.round(netSum/netN) : null;
+  html += '<div class="card"><h3>🍽️ Kalori — son 14 gün</h3>'+svgBars(kcalVals, labels, {color:'var(--teal)', fmt:v=>v||''})+
+    (avgNet!=null ? '<div class="note-sm" style="margin-top:8px">Son 7 gün orta enerji balansı: <b>'+(avgNet>0?'+':'')+avgNet+' kkal/gün</b>'+(Math.abs(avgNet)>=100?' → bu templə ayda təxminən <b>'+Math.abs(Math.round(avgNet*30/7700*10)/10)+' kq '+(avgNet<0?'arıqlayırsan 📉':'kökəlirsən 📈')+'</b>':' → çəkin sabit qalır ⚖️')+'</div>' : '')+'</div>';
   html += '<div class="card"><h3>🎓 Dərs (saat) — son 14 gün</h3>'+svgBars(studyVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
 
   // English progress
@@ -2146,6 +2200,13 @@ function openSettings(){
     '<div><label>Siqaret limiti</label><input type="number" id="st-cig" min="0" value="'+(st.cigLimit!=null?st.cigLimit:10)+'"></div></div>'+
     '<div class="row2"><div><label>Kalori hədəfi (kkal)</label><input type="number" id="st-kcal" min="800" step="50" value="'+(st.kcalGoal||2500)+'"></div>'+
     '<div><label>Həftəlik zal hədəfi</label><input type="number" id="st-gym" min="1" max="7" value="'+(st.gymTarget||4)+'"></div></div>'+
+    '<div class="section-t">Bədən və metabolizm</div>'+
+    '<div class="row3" style="gap:8px"><div><label>Çəki (kq)</label><input type="number" id="st-w" min="30" max="300" step="0.5" inputmode="decimal" value="'+((st.body&&st.body.w)||'')+'"></div>'+
+    '<div><label>Boy (sm)</label><input type="number" id="st-h" min="100" max="230" inputmode="numeric" value="'+((st.body&&st.body.h)||'')+'"></div>'+
+    '<div><label>Yaş</label><input type="number" id="st-age" min="10" max="100" inputmode="numeric" value="'+((st.body&&st.body.age)||'')+'"></div></div>'+
+    '<label>Cins</label><div class="seg" id="st-sex"><button type="button" data-v="m" class="'+((st.body&&st.body.sex)!=='f'?'on':'')+'">Kişi</button><button type="button" data-v="f" class="'+((st.body&&st.body.sex)==='f'?'on':'')+'">Qadın</button></div>'+
+    '<label>Aktivlik səviyyəsi</label><select id="st-act">'+[['1.2','Oturaq (idmansız)'],['1.375','Az aktiv (həftədə 1-2 məşq)'],['1.55','Orta (həftədə 3-5 məşq)'],['1.725','Çox aktiv (hər gün)']].map(x=>'<option value="'+x[0]+'"'+(String((st.body&&st.body.act)||'1.55')===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
+    (tdee()!=null?'<div class="note-sm">Bazal metabolizm (BMR): <b>'+bmr()+' kkal</b> · Gündəlik ümumi yandırma (TDEE): <b>'+tdee()+' kkal</b> — qida balansında avtomatik çıxılır.</div>':'<div class="note-sm">Doldurub saxla → tətbiq gündəlik metabolizm yandırmanı hesablayıb arıqlama/kökəlmə analizini aparacaq.</div>')+
     '<div class="setrow" style="margin-top:12px"><span style="flex:1">🔔 Sistem bildirişləri</span><button type="button" class="tgl'+(st.notifEnabled?' on':'')+'" data-act="toggleNotif" aria-label="bildirişləri aç/bağla"><i></i></button></div>'+
     '<div class="note-sm">Tətbiq içi xatırlatmalar həmişə işləyir (tətbiq açıq olanda və açılan kimi). Sistem bildirişi icazəsi: '+(('Notification' in window)?(Notification.permission==='granted'?'verilib ✓':(Notification.permission==='denied'?'rədd edilib — iPhone Parametrlər → Bildirişlər-dən aç':'toggle açanda soruşulacaq')):'bu rejimdə dəstəklənmir')+'.<br><b>Zəmanətli xatırlatma:</b> tapşırığı xatırlatma ilə saxlayanda çıxan "📅 Təqvimə əlavə et" düyməsindən istifadə et — tətbiq bağlı olsa belə iPhone Təqvimi bildiriş verir.</div>'+
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
@@ -2401,6 +2462,9 @@ const ACTIONS = {
     if(bv !== '') S.settings.balOffset = Math.round(((Number(bv)||0) - totalNet())*100)/100;
     S.settings.balance = null;
     S.settings.lowBalance = Number($('#st-low').value)||0;
+    const bw = Number($('#st-w').value)||0, bh = Number($('#st-h').value)||0, ba = Number($('#st-age').value)||0;
+    if(bw && bh && ba) S.settings.body = {w:bw, h:bh, age:ba, sex:(($('#st-sex .on')||{dataset:{v:'m'}}).dataset.v), act:Number($('#st-act').value)||1.55};
+    else S.settings.body = null;
     const th = ($('#st-theme .on')||{dataset:{v:'system'}}).dataset.v;
     S.settings.theme = th;
     applyTheme();
@@ -2436,6 +2500,7 @@ const ACTIONS = {
     }
     journalXP(journalDate,'food');
     touch(dayKey(journalDate)); closeModal(); render();
+    setTimeout(verdictToast, 800);
   },
   usePreset(el){
     const p = (S.settings.foodPresets||[]).find(x=>x.id===el.dataset.id); if(!p) return;
@@ -2445,6 +2510,14 @@ const ACTIONS = {
     journalXP(journalDate,'food');
     touch(dayKey(journalDate)); closeModal(); render();
     toast('🍽️ '+p.name+' əlavə olundu (+'+(p.k||0)+' kkal)', true);
+    setTimeout(verdictToast, 1200);
+  },
+  applyBurnEst(el){
+    const day = getDay(journalDate, true);
+    day.burn = Number(el.dataset.v)||0;
+    journalXP(journalDate,'burn');
+    touch(dayKey(journalDate)); render();
+    setTimeout(verdictToast, 400);
   },
   openFoodPresets(){ openFoodPresets(); },
   delFoodPreset(el){
@@ -2700,6 +2773,7 @@ document.addEventListener('change', e => {
     const old = day[key]||0;
     day[key] = v;
     if(key==='pages' && v>old){ S.profile.counters.pages += (v-old); touch('profile'); checkAchievements(); }
+    if(key==='burn') setTimeout(verdictToast, 400);
     if(v>0) journalXP(journalDate, key);
     touch(dayKey(journalDate));
   } else if(inp==='customMetric'){
