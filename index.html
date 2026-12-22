@@ -373,7 +373,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, balance:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -926,16 +926,37 @@ function checkReminders(){
   if(changed){ touch('tasks'); if(route==='tasks'||route==='dash') render(); }
 }
 
-/* ---------- balance ---------- */
+/* ---------- balance (auto: incomes − expenses) ---------- */
+function totalNet(){
+  let net = 0;
+  for(const ym of Object.keys(S.logs)){
+    const days = S.logs[ym].days||{};
+    for(const d of Object.keys(days)){
+      for(const e of (days[d].inc||[])) net += Number(e.a)||0;
+      for(const e of (days[d].exp||[])) net -= Number(e.a)||0;
+    }
+  }
+  return Math.round(net*100)/100;
+}
+function hasFinance(){
+  if(S.settings.balOffset != null) return true;
+  for(const ym of Object.keys(S.logs)){
+    const days = S.logs[ym].days||{};
+    for(const d of Object.keys(days)) if((days[d].inc||[]).length || (days[d].exp||[]).length) return true;
+  }
+  return false;
+}
+function computedBalance(){
+  return Math.round(((S.settings.balOffset||0) + totalNet())*100)/100;
+}
 function adjustBalance(delta){
-  if(S.settings.balance == null) return;
-  const before = S.settings.balance;
-  S.settings.balance = Math.round((before + delta)*100)/100;
-  touch('settings');
+  if(delta >= 0) return;
+  const after = computedBalance();
+  const before = Math.round((after - delta)*100)/100;
   const thr = S.settings.lowBalance != null ? S.settings.lowBalance : 50;
-  if(delta < 0 && before > thr && S.settings.balance <= thr){
-    toast('⚠️ Balans kritik həddə düşdü: '+fmtMoney(S.settings.balance), false);
-    sysNotify('💰 Həyat OS', 'Balans azaldı: '+fmtMoney(S.settings.balance)+' qaldı. Xərcləri yığışdır!');
+  if(before > thr && after <= thr){
+    toast('⚠️ Balans kritik həddə düşdü: '+fmtMoney(after), false);
+    sysNotify('💰 Həyat OS', 'Balans azaldı: '+fmtMoney(after)+' qaldı. Xərcləri yığışdır!');
   }
 }
 
@@ -961,10 +982,11 @@ function plannedNext30Total(){
   return plannedUpcoming().filter(x=>x.due<=lim).reduce((s,x)=>s+(Number(x.p.a)||0),0);
 }
 function balanceShort(){
-  if(S.settings.balance==null) return null;
+  if(!hasFinance()) return null;
+  const bal = computedBalance();
   const tot = plannedNext30Total();
-  if(tot<=0 || S.settings.balance>=tot) return null;
-  return {total:Math.round(tot*100)/100, balance:S.settings.balance, gap:Math.round((tot-S.settings.balance)*100)/100};
+  if(tot<=0 || bal>=tot) return null;
+  return {total:Math.round(tot*100)/100, balance:bal, gap:Math.round((tot-bal)*100)/100};
 }
 function openPlanned(){
   const items = plannedUpcoming();
@@ -972,7 +994,7 @@ function openPlanned(){
   const tot30 = plannedNext30Total();
   const short = balanceShort();
   let body = '<div class="note-sm" style="margin-bottom:10px">Qarşıdakı 30 gün: <b>'+fmtMoney(tot30)+'</b> planlı xərc'+
-    (S.settings.balance!=null?' · balans: <b>'+fmtMoney(S.settings.balance)+'</b>':'')+
+    (hasFinance()?' · balans: <b>'+fmtMoney(computedBalance())+'</b>':'')+
     (short?'<br><span style="color:var(--red);font-weight:600">⚠️ '+fmtMoney(short.gap)+' çatışmır!</span>':'')+'</div>';
   if(items.length){
     body += items.map(x=>{
@@ -1182,13 +1204,13 @@ function vDash(){
       '</div>'+
     '</div></div></div>';
 
-  const bal = S.settings.balance;
+  const bal = hasFinance() ? computedBalance() : null;
   const lowB = S.settings.lowBalance != null ? S.settings.lowBalance : 50;
   const engD = day.eng||{};
   const kcalT = (day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0);
   const protT = r1((day.food||[]).reduce((s,x)=>s+(Number(x.p)||0),0));
   html += '<div class="row3">'+
-    tile('💰 Balans', bal!=null?fmtMoney(bal):'—', bal==null?'Tənzimləmədə təyin et':'', bal!=null?(bal<=lowB?'warn':'good'):'')+
+    tile('💰 Balans', bal!=null?fmtMoney(bal):'—', bal!=null?'gəlir−xərc avto':'xərc/gəlir yaz — özü çıxır', bal!=null?(bal<=lowB?'warn':'good'):'')+
     tile('💸 Xərc', spend>0?fmtMoney(spend):'0 '+S.settings.currency, '', spend>0?'':'good')+
     tile('🚬 Siqaret', day.cigs==null?'—':day.cigs, sfd>0?sfd+' gün təmiz':'', day.cigs>(S.settings.cigLimit||10)?'warn':(day.cigs===0?'good':''))+
   '</div>';
@@ -1579,7 +1601,7 @@ function vJournal(){
 
   // Finance
   html += '<div class="card"><h3>💰 Maliyyə <span class="r">'+(spend>0?('−'+fmtMoney(spend)):'')+(income>0?' +'+fmtMoney(income):'')+'</span></h3>';
-  if(S.settings.balance != null) html += '<div class="note-sm" style="margin:-4px 0 8px">Cari balans: <b style="color:'+(S.settings.balance<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+fmtMoney(S.settings.balance)+'</b></div>';
+  if(hasFinance()){ const balJ = computedBalance(); html += '<div class="note-sm" style="margin:-4px 0 8px">Cari balans (avto): <b style="color:'+(balJ<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+fmtMoney(balJ)+'</b></div>'; }
   const fitems = [].concat((day.exp||[]).map((e,i)=>({e,i,kind:'exp'})), (day.inc||[]).map((e,i)=>({e,i,kind:'inc'})));
   if(fitems.length){
     html += fitems.map(x =>
@@ -1942,9 +1964,9 @@ function openSettings(){
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
       [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div class="section-t">Maliyyə</div>'+
-    '<div class="row2"><div><label>Cari balans</label><input type="number" step="0.01" id="st-bal" inputmode="decimal" value="'+(st.balance!=null?st.balance:'')+'" placeholder="təyin edilməyib"></div>'+
+    '<div class="row2"><div><label>Cari balans (düzəliş)</label><input type="number" step="0.01" id="st-bal" inputmode="decimal" value="'+(hasFinance()?computedBalance():'')+'" placeholder="avto"></div>'+
     '<div><label>Kritik hədd (bildiriş)</label><input type="number" id="st-low" min="0" value="'+(st.lowBalance!=null?st.lowBalance:50)+'"></div></div>'+
-    '<div class="note-sm">Balans təyin etsən, hər xərc/gəlir avtomatik hesablanır; kritik həddən aşağı düşəndə xəbərdarlıq gəlir.</div>'+
+    '<div class="note-sm">Balans bütün gəlir və xərclərdən <b>avtomatik</b> hesablanır. Real balansınla fərq varsa, düzgün rəqəmi yuxarı yaz — sistem özünü ona kökləyir və sonrakı hər gəlir/xərc avtomatik davam edir.</div>'+
     '<div class="section-t">Xərc kateqoriyaları</div>'+
     expCats().map((c,i)=>'<div class="setrow"><span style="flex:1">'+esc(c)+'</span><button class="fx" data-act="delExpCat" data-i="'+i+'">✕</button></div>').join('')+
     '<div class="row2" style="margin-top:6px"><input id="st-ecname" maxlength="20" placeholder="Yeni kateqoriya"><button class="btn ghost sm" data-act="addExpCat">+ Əlavə et</button></div>'+
@@ -2057,8 +2079,8 @@ const ACTIONS = {
   },
   delFin(el){
     const day = getDay(journalDate, true);
-    if(el.dataset.kind==='exp'){ const it = day.exp[Number(el.dataset.i)]; if(it) adjustBalance(Number(it.a)||0); day.exp.splice(Number(el.dataset.i),1); }
-    else { const it = day.inc[Number(el.dataset.i)]; if(it) adjustBalance(-(Number(it.a)||0)); day.inc.splice(Number(el.dataset.i),1); }
+    if(el.dataset.kind==='exp'){ day.exp.splice(Number(el.dataset.i),1); }
+    else { const it = day.inc[Number(el.dataset.i)]; day.inc.splice(Number(el.dataset.i),1); if(it) adjustBalance(-(Number(it.a)||0)); }
     touch(dayKey(journalDate)); render();
   },
   startWorkout(){ workoutStartForm(); },
@@ -2185,7 +2207,9 @@ const ACTIONS = {
     S.settings.cigLimit = Number($('#st-cig').value)||0;
     S.settings.kcalGoal = Number($('#st-kcal').value)||2500;
     S.settings.gymTarget = clamp(Number($('#st-gym').value)||4, 1, 7);
-    S.settings.balance = $('#st-bal').value==='' ? null : (Number($('#st-bal').value)||0);
+    const bv = $('#st-bal').value;
+    if(bv !== '') S.settings.balOffset = Math.round(((Number(bv)||0) - totalNet())*100)/100;
+    S.settings.balance = null;
     S.settings.lowBalance = Number($('#st-low').value)||0;
     const th = ($('#st-theme .on')||{dataset:{v:'system'}}).dataset.v;
     S.settings.theme = th;
@@ -2484,6 +2508,11 @@ function applyTheme(){
 /* ---------- boot ---------- */
 loadLocal();
 applyTheme();
+if(S.settings.balance != null && S.settings.balOffset == null){
+  S.settings.balOffset = Math.round((S.settings.balance - totalNet())*100)/100;
+  S.settings.balance = null;
+  touch('settings');
+}
 processPastDays();
 render();
 if(S.profile.pendingReview.length) setTimeout(openReview, 600);
