@@ -373,7 +373,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, balance:null, lowBalance:50, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, balance:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -939,6 +939,72 @@ function adjustBalance(delta){
   }
 }
 
+/* ---------- planned expenses ---------- */
+function nextDueDate(p){
+  const today = todayStr();
+  if(!p.monthly) return p.paid ? null : p.date;
+  const [y,m] = today.split('-').map(Number);
+  for(let k=0;k<3;k++){
+    const mm0 = m-1+k; const yy = y + Math.floor(mm0/12); const m2 = (mm0%12)+1;
+    const ymKey = yy+'-'+pad(m2);
+    if((p.paidMonths||{})[ymKey]) continue;
+    const dim = new Date(yy, m2, 0).getDate();
+    return ymKey+'-'+pad(Math.min(p.day||1, dim));
+  }
+  return null;
+}
+function plannedUpcoming(){
+  return (S.settings.plannedExp||[]).map(p=>({p, due: nextDueDate(p)})).filter(x=>x.due).sort((a,b)=>a.due<b.due?-1:1);
+}
+function plannedNext30Total(){
+  const lim = addDays(todayStr(),30);
+  return plannedUpcoming().filter(x=>x.due<=lim).reduce((s,x)=>s+(Number(x.p.a)||0),0);
+}
+function balanceShort(){
+  if(S.settings.balance==null) return null;
+  const tot = plannedNext30Total();
+  if(tot<=0 || S.settings.balance>=tot) return null;
+  return {total:Math.round(tot*100)/100, balance:S.settings.balance, gap:Math.round((tot-S.settings.balance)*100)/100};
+}
+function openPlanned(){
+  const items = plannedUpcoming();
+  const today = todayStr();
+  const tot30 = plannedNext30Total();
+  const short = balanceShort();
+  let body = '<div class="note-sm" style="margin-bottom:10px">Qarşıdakı 30 gün: <b>'+fmtMoney(tot30)+'</b> planlı xərc'+
+    (S.settings.balance!=null?' · balans: <b>'+fmtMoney(S.settings.balance)+'</b>':'')+
+    (short?'<br><span style="color:var(--red);font-weight:600">⚠️ '+fmtMoney(short.gap)+' çatışmır!</span>':'')+'</div>';
+  if(items.length){
+    body += items.map(x=>{
+      const p = x.p;
+      const overdue = x.due < today;
+      return '<div class="frow"><span>'+(overdue?'🔴':'📅')+'</span><div style="min-width:0"><div>'+esc(p.name)+'</div>'+
+        '<div style="font-size:11px;color:'+(overdue?'var(--red)':'var(--faint)')+'">'+(p.monthly?'hər ayın '+p.day+'-i':fmtShort(p.date))+(overdue?' — gecikib!':' · '+fmtShort(x.due))+(p.cat?' · '+esc(p.cat):'')+'</div></div>'+
+        '<span class="fa neg">'+fmtMoney(p.a)+'</span>'+
+        '<button class="fx" style="color:var(--teal);font-size:15px" data-act="payPlanned" data-id="'+p.id+'" title="ödədim">✓</button>'+
+        '<button class="fx" data-act="editPlanned" data-id="'+p.id+'">✎</button>'+
+        '<button class="fx" data-act="delPlanned" data-id="'+p.id+'">✕</button></div>';
+    }).join('');
+  } else body += '<div class="empty">Planlı xərc yoxdur</div>';
+  body += '<div class="note-sm" style="margin-top:8px">✓ basanda məbləğ bugünkü xərclərə yazılır və balansdan düşür.</div>';
+  openModalRaw('📅 Planlı xərclər', body, '<button class="btn" data-act="newPlanned">+ Planlı xərc əlavə et</button>');
+}
+function plannedForm(id){
+  const p = (S.settings.plannedExp||[]).find(x=>x.id===id) || null;
+  const monthly = p ? !!p.monthly : false;
+  const body =
+    '<label>Ad *</label><input id="pf-name" maxlength="50" value="'+esc(p?p.name:'')+'" placeholder="Məs: Kommunal">'+
+    '<label>Məbləğ *</label><input type="number" id="pf-a" min="0" step="0.01" inputmode="decimal" value="'+(p?p.a:'')+'" placeholder="0.00">'+
+    '<label>Kateqoriya</label><select id="pf-c">'+expCats().map(c=>'<option'+(p&&p.cat===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>'+
+    '<label>Tip</label><div class="seg" id="pf-type">'+
+      '<button type="button" data-v="oneoff" class="'+(monthly?'':'on')+'">Bir dəfəlik</button>'+
+      '<button type="button" data-v="monthly" class="'+(monthly?'on':'')+'">Hər ay</button></div>'+
+    '<div id="pf-date-wrap" style="display:'+(monthly?'none':'block')+'"><label>Tarix</label><input type="date" id="pf-date" value="'+esc(p&&p.date?p.date:addDays(todayStr(),7))+'"></div>'+
+    '<div id="pf-day-wrap" style="display:'+(monthly?'block':'none')+'"><label>Ayın hansı günü (1-31)</label><input type="number" id="pf-day" min="1" max="31" value="'+(p&&p.day?p.day:5)+'"></div>';
+  openModal(p?'Planlı xərci redaktə et':'Planlı xərc', body,
+    '<button class="btn" data-act="savePlanned" data-id="'+(p?p.id:'')+'">Yadda saxla</button>');
+}
+
 /* ---------- exercise history ---------- */
 function allExNames(){
   const set = new Set();
@@ -1091,6 +1157,15 @@ function vDash(){
     if(S.profile.lastReportShown !== repWeek){
       html += '<div class="banner" style="background:var(--gold-soft);border-color:var(--gold)" data-act="openReportBanner" data-week="'+repWeek+'">📋 <div><span style="font-weight:600;color:var(--gold)">Həftəlik hesabat hazırdır</span> — toxun, gör həftə necə keçib</div></div>';
     }
+  }
+  const shortB = balanceShort();
+  if(!shortB && S.settings.finChoice){ S.settings.finChoice = null; touch('settings'); }
+  const fc = S.settings.finChoice;
+  const fcActive = fc && dayDiff(fc.at, today) <= 14;
+  if(shortB && !fcActive){
+    html += '<div class="banner" data-act="openBalWarn">💸 <div><b>Balansın azdır!</b> 30 günə '+fmtMoney(shortB.total)+' planlı xərc var, balans '+fmtMoney(shortB.balance)+' — toxun</div></div>';
+  } else if(shortB && fcActive && fc.mode==='save'){
+    html += '<div class="banner" style="background:var(--teal-soft);border-color:var(--teal)" data-act="openPlanned">💪 <div><span style="font-weight:600;color:var(--teal)">Qənaət rejimi aktivdir</span> — lazımsız xərc eləmə! ('+fmtMoney(shortB.gap)+' çatışmır)</div></div>';
   }
   html += '<div class="card"><div class="hero">'+
     '<div class="ring"><svg width="96" height="96" viewBox="0 0 96 96">'+
@@ -1512,7 +1587,11 @@ function vJournal(){
       '<span class="fa '+(x.kind==='exp'?'neg':'pos')+'">'+(x.kind==='exp'?'−':'+')+fmtMoney(x.e.a)+'</span>'+
       '<button class="fx" data-act="delFin" data-kind="'+x.kind+'" data-i="'+x.i+'">✕</button></div>').join('');
   } else html += '<div class="empty">Qeyd yoxdur</div>';
-  html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExpense">+ Xərc</button><button class="btn ghost sm" style="flex:1" data-act="addIncome">+ Gəlir</button></div></div>';
+  const upcoming = plannedUpcoming().slice(0,2);
+  if(upcoming.length){
+    html += '<div class="note-sm" style="margin-top:8px">Növbəti planlı: '+upcoming.map(x=>esc(x.p.name)+' — '+fmtMoney(x.p.a)+' ('+(x.due<d?'<span style="color:var(--red)">gecikib</span>':fmtShort(x.due))+')').join(' · ')+'</div>';
+  }
+  html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExpense">+ Xərc</button><button class="btn ghost sm" style="flex:1" data-act="addIncome">+ Gəlir</button><button class="btn ghost sm" data-act="openPlanned">📅 Plan</button></div></div>';
 
   // Nutrition
   const food = day.food||[];
@@ -2241,6 +2320,64 @@ const ACTIONS = {
     S.settings.expCats.splice(Number(el.dataset.i),1);
     touch('settings'); openSettings();
   },
+  openPlanned(){ openPlanned(); },
+  newPlanned(){ plannedForm(); },
+  editPlanned(el){ plannedForm(el.dataset.id); },
+  delPlanned(el){
+    S.settings.plannedExp = (S.settings.plannedExp||[]).filter(p=>p.id!==el.dataset.id);
+    touch('settings'); openPlanned();
+  },
+  savePlanned(el){
+    const name = $('#pf-name').value.trim();
+    const a = Number($('#pf-a').value);
+    if(!name || !a || a<=0){ toast('Ad və məbləğ daxil et', false); return; }
+    const monthly = ($('#pf-type .on')||{dataset:{v:'oneoff'}}).dataset.v === 'monthly';
+    const data = {name, a, cat:$('#pf-c').value, monthly,
+      date: monthly ? null : ($('#pf-date').value || addDays(todayStr(),7)),
+      day: monthly ? clamp(Number($('#pf-day').value)||1, 1, 31) : null};
+    S.settings.plannedExp = S.settings.plannedExp||[];
+    const id = el.dataset.id;
+    if(id){ const p = S.settings.plannedExp.find(x=>x.id===id); Object.assign(p, data); }
+    else S.settings.plannedExp.push(Object.assign({id:uid(), paid:false, paidMonths:{}}, data));
+    touch('settings'); openPlanned();
+    toast('Planlı xərc yadda saxlanıldı ✓', true);
+  },
+  payPlanned(el){
+    const p = (S.settings.plannedExp||[]).find(x=>x.id===el.dataset.id); if(!p) return;
+    const due = nextDueDate(p); if(!due) return;
+    const today = todayStr();
+    const day = getDay(today, true);
+    day.exp.push({id:uid(), a:p.a, c:p.cat||'Digər', n:p.name+' (planlı)', t:Date.now()});
+    adjustBalance(-(Number(p.a)||0));
+    if(p.monthly){ p.paidMonths = p.paidMonths||{}; p.paidMonths[due.slice(0,7)] = true; }
+    else S.settings.plannedExp = S.settings.plannedExp.filter(x=>x.id!==p.id);
+    touch('settings'); touch(dayKey(today));
+    toast('✓ '+p.name+' ödənildi — xərclərə yazıldı', true);
+    openPlanned();
+  },
+  openBalWarn(){
+    const s = balanceShort(); if(!s){ render(); return; }
+    const body = '<div style="text-align:center;padding:4px 0"><div style="font-size:32px">💸</div>'+
+      '<div style="font-weight:600;font-size:15px;margin-top:6px">Balansın xərcləri qarşılamır</div></div>'+
+      '<div class="frow"><span>📅</span><div>Qarşıdakı 30 günün planlı xərcləri</div><span class="fa neg">'+fmtMoney(s.total)+'</span></div>'+
+      '<div class="frow"><span>💰</span><div>Cari balans</div><span class="fa">'+fmtMoney(s.balance)+'</span></div>'+
+      '<div class="frow"><span>⚠️</span><div><b>Çatışmır</b></div><span class="fa neg">'+fmtMoney(s.gap)+'</span></div>'+
+      '<div class="note-sm" style="margin-top:10px">Nə edirsən?</div>';
+    openModalRaw('⚠️ Maliyyə xəbərdarlığı', body,
+      '<button class="btn teal" data-act="finChoiceSave">💪 Qənaət edəcəyəm</button>'+
+      '<button class="btn ghost" data-act="finChoiceWait">🕒 Maaşı gözləyirəm</button>');
+  },
+  finChoiceSave(){
+    S.settings.finChoice = {mode:'save', at:todayStr()};
+    touch('settings'); closeModal(); render();
+    gainXP(5, 'Ağıllı maliyyə qərarı 💪');
+    toast('Qənaət rejimi aktivdir — hər gün xatırladacam', true);
+  },
+  finChoiceWait(){
+    S.settings.finChoice = {mode:'wait', at:todayStr()};
+    touch('settings'); closeModal(); render();
+    toast('🕒 Oldu — xəbərdarlıq 2 həftə susdurulur', false);
+  },
   exportData, importData,
   doImport(){
     try{
@@ -2268,7 +2405,11 @@ document.addEventListener('click', e => {
       segBtn.classList.toggle('on');
     }
     // dynamic show/hide for repeat/freq day pickers
-    if(parent.id==='tf-prio') return;
+    if(parent.id==='pf-type'){
+      const v = segBtn.dataset.v;
+      if($('#pf-day-wrap')) $('#pf-day-wrap').style.display = v==='monthly'?'block':'none';
+      if($('#pf-date-wrap')) $('#pf-date-wrap').style.display = v==='monthly'?'none':'block';
+    }
     return;
   }
   const t3 = e.target.closest('#tf-top3');
