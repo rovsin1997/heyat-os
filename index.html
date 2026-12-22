@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '17';
+const APP_VER = '18';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -387,7 +387,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -1916,13 +1916,28 @@ function workoutStartForm(){
 }
 
 function foodForm(){
-  const body = '<label>Yeməyin adı *</label><input id="ff-name" maxlength="60" placeholder="Məs: Toyuq + düyü">'+
+  const presets = S.settings.foodPresets||[];
+  let ph = '';
+  if(presets.length){
+    ph = '<div class="section-t" style="margin:4px 2px 6px">⚡ Hazır seçimlər — toxun, dərhal əlavə olunsun <button class="fx" data-act="openFoodPresets" style="font-size:13px" title="idarə et">✎</button></div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:8px">'+
+      presets.map(p=>'<button type="button" class="chip" style="padding:8px 13px;font-size:12.5px" data-act="usePreset" data-id="'+p.id+'">'+esc(p.name)+' · '+(p.k||0)+' kkal</button>').join('')+'</div>';
+  }
+  const body = ph + '<label>Yeməyin adı *</label><input id="ff-name" maxlength="60" placeholder="Məs: Toyuq + düyü">'+
     '<label>Kalori (kkal) *</label><input type="number" id="ff-k" min="0" inputmode="numeric" placeholder="450">'+
     '<div class="row2"><div><label>🥩 Zülal (q)</label><input type="number" id="ff-p" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>'+
     '<div><label>🍚 Karbohidrat (q)</label><input type="number" id="ff-c" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>'+
     '<div class="row2"><div><label>🧈 Yağ (q)</label><input type="number" id="ff-f" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>'+
-    '<div><label>🌾 Lif (q)</label><input type="number" id="ff-fib" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>';
+    '<div><label>🌾 Lif (q)</label><input type="number" id="ff-fib" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>'+
+    '<div class="setrow" style="border:none;margin-top:8px"><span style="flex:1">⭐ Hazır seçim kimi yadda saxla</span><button type="button" class="btn sm ghost" id="ff-save" data-on="0">Xeyr</button></div>';
   openModal('Yemək əlavə et', body, '<button class="btn teal" data-act="saveFood">Əlavə et</button>');
+}
+function openFoodPresets(){
+  const presets = S.settings.foodPresets||[];
+  const body = (presets.length ? presets.map(p=>
+    '<div class="frow"><span>🍽️</span><div style="min-width:0"><div>'+esc(p.name)+'</div><div style="font-size:11px;color:var(--faint)">'+(p.k||0)+' kkal · Z '+(p.p||0)+'q · K '+(p.c||0)+'q · Y '+(p.f||0)+'q</div></div><button class="fx" data-act="delFoodPreset" data-id="'+p.id+'">✕</button></div>').join('')
+    : '<div class="empty">Hazır seçim yoxdur.<br>Yemək əlavə edəndə "⭐ Hazır seçim kimi yadda saxla" düyməsini aç.</div>');
+  openModalRaw('⚡ Hazır yeməklər', body, '<button class="btn ghost" data-act="addFood">← Yemək formasına qayıt</button>');
 }
 
 /* ---------- PLAN (tomorrow) VIEW ---------- */
@@ -2407,11 +2422,34 @@ const ACTIONS = {
     const name = $('#ff-name').value.trim();
     const k = Number($('#ff-k').value);
     if(!name || $('#ff-k').value==='' || !(k>=0)){ toast('Ad və kalori daxil et', false); return; }
+    const vals = {name, k, p:Number($('#ff-p').value)||0, c:Number($('#ff-c').value)||0, f:Number($('#ff-f').value)||0, fib:Number($('#ff-fib').value)||0};
     const day = getDay(journalDate, true);
     day.food = day.food||[];
-    day.food.push({id:uid(), name, k, p:Number($('#ff-p').value)||0, c:Number($('#ff-c').value)||0, f:Number($('#ff-f').value)||0, fib:Number($('#ff-fib').value)||0});
+    day.food.push(Object.assign({id:uid()}, vals));
+    if($('#ff-save') && $('#ff-save').dataset.on==='1'){
+      S.settings.foodPresets = S.settings.foodPresets||[];
+      if(!S.settings.foodPresets.some(x=>x.name.toLowerCase()===name.toLowerCase())){
+        S.settings.foodPresets.push(Object.assign({id:uid()}, vals));
+        touch('settings');
+        setTimeout(()=>toast('⭐ Hazır seçimlərə əlavə olundu', true), 600);
+      }
+    }
     journalXP(journalDate,'food');
     touch(dayKey(journalDate)); closeModal(); render();
+  },
+  usePreset(el){
+    const p = (S.settings.foodPresets||[]).find(x=>x.id===el.dataset.id); if(!p) return;
+    const day = getDay(journalDate, true);
+    day.food = day.food||[];
+    day.food.push({id:uid(), name:p.name, k:p.k||0, p:p.p||0, c:p.c||0, f:p.f||0, fib:p.fib||0});
+    journalXP(journalDate,'food');
+    touch(dayKey(journalDate)); closeModal(); render();
+    toast('🍽️ '+p.name+' əlavə olundu (+'+(p.k||0)+' kkal)', true);
+  },
+  openFoodPresets(){ openFoodPresets(); },
+  delFoodPreset(el){
+    S.settings.foodPresets = (S.settings.foodPresets||[]).filter(p=>p.id!==el.dataset.id);
+    touch('settings'); openFoodPresets();
   },
   delFood(el){
     const day = getDay(journalDate, true);
@@ -2627,6 +2665,8 @@ document.addEventListener('click', e => {
   }
   const t3 = e.target.closest('#tf-top3');
   if(t3){ const on = t3.dataset.on==='1'; t3.dataset.on = on?'0':'1'; t3.textContent = on?'Xeyr':'Bəli'; t3.classList.toggle('ghost', on); return; }
+  const fs = e.target.closest('#ff-save');
+  if(fs){ const on = fs.dataset.on==='1'; fs.dataset.on = on?'0':'1'; fs.textContent = on?'Xeyr':'Bəli'; fs.classList.toggle('ghost', on); return; }
   const tabBtn = e.target.closest('[data-tab]');
   if(tabBtn){ route = tabBtn.dataset.tab; if(route==='tasks') taskDate=todayStr(); if(route==='journal') journalDate=todayStr(); render(); return; }
   const actEl = e.target.closest('[data-act]');
