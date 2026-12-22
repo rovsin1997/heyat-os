@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '22';
+const APP_VER = '23';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -370,6 +370,7 @@ const fmtMin = m => { m = Math.round(m||0); const h = Math.floor(m/60); return h
 const weekStart = s => { const d = parseD(s); const wd = (d.getDay()+6)%7; d.setDate(d.getDate()-wd); return ds(d); };
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const r1 = v => Math.round(v*10)/10;
+const numv = v => { const n = Number(String(v==null?'':v).trim().replace(',', '.')); return isFinite(n) ? n : 0; };
 
 const CATS = [
   {id:'sport', n:'İdman', i:'🏋️'}, {id:'work', n:'İş', i:'💼'}, {id:'edu', n:'Təhsil', i:'📚'},
@@ -387,7 +388,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], burn:0, eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -733,6 +734,9 @@ function processPastDays(){
         setTimeout(()=>{ toast('Dünənki hədəflər alınmadı: '+miss.join(' · '), false); }, 1200);
         sysNotify('🎯 Həyat OS', 'Dünən: '+miss.join(', ')+' — bu gün düzəlt!');
       }
+      if(yd.food && yd.food.length && !(Number(yd.burn)>0)){
+        setTimeout(()=>pushViolation('lowburn','Dünən heç kalori yandırmadın — məşq/aktivlik sıfır idi', addDays(today,-1)), 2800);
+      }
     }
   }
 }
@@ -843,6 +847,33 @@ function verdictToast(){
   toast('⚡ Enerji balansı: '+(net>0?'+':'')+net+' kkal — '+v.t, net <= -200);
 }
 
+/* ---------- violations (həddi keçmə) ---------- */
+let vioQueue = [], curVio = null;
+const VIO_ICONS = {social:'📱', overeat:'🍔', overspend:'💸', lowburn:'🛋'};
+function pushViolation(type, msg, dateStr){
+  dateStr = dateStr || todayStr();
+  const day = getDay(dateStr, true);
+  day.violations = day.violations||[];
+  if(day.violations.some(x=>x.type===type)) return;
+  if(vioQueue.some(x=>x.type===type && x.date===dateStr)) return;
+  vioQueue.push({type, msg, date:dateStr});
+  sysNotify('⚠️ Həyat OS', msg);
+  tryShowViolation();
+}
+function tryShowViolation(){
+  if(curVio || !vioQueue.length) return;
+  if($('#modal-root').classList.contains('open')){ setTimeout(tryShowViolation, 2500); return; }
+  curVio = vioQueue.shift();
+  const icon = VIO_ICONS[curVio.type]||'⚠️';
+  openModalRaw('⚠️ Həddi keçdin!',
+    '<div style="text-align:center;padding:6px 0"><div style="font-size:38px">'+icon+'</div>'+
+    '<div style="font-weight:600;font-size:15px;margin-top:8px;color:var(--red)">'+esc(curVio.msg)+'</div>'+
+    (curVio.date!==todayStr()?'<div class="note-sm">'+fmtDate(curVio.date)+'</div>':'')+'</div>'+
+    '<label>Səbəbini yaz — özünə hesabat ver:</label><textarea id="vio-reason" rows="2" maxlength="200" placeholder="Niyə belə oldu?"></textarea>'+
+    '<div class="note-sm">Dürüst ol — bunu yalnız sən görürsən. Səbəblər jurnalda saxlanılır.</div>',
+    '<button class="btn danger" data-act="saveViolation">Qeyd et və davam</button>');
+}
+
 /* ---------- journal XP ---------- */
 function journalXP(dateStr, key){
   if(dateStr !== todayStr()) return;
@@ -884,7 +915,17 @@ function openModalRaw(title, body, foot){
     '</div>';
   $('#modal-root').classList.add('open');
 }
-function closeModal(){ $('#modal-root').classList.remove('open'); $('#modal-root').innerHTML=''; }
+function closeModal(){
+  if(curVio){
+    const v = curVio; curVio = null;
+    const d = getDay(v.date, true);
+    d.violations = d.violations||[];
+    if(!d.violations.some(x=>x.type===v.type)) d.violations.push({type:v.type, msg:v.msg, reason:'(səbəb yazılmadı)', t:Date.now()});
+    touch(dayKey(v.date));
+    setTimeout(tryShowViolation, 500);
+  }
+  $('#modal-root').classList.remove('open'); $('#modal-root').innerHTML='';
+}
 
 /* ---------- charts (SVG) ---------- */
 function svgBars(vals, labels, opts){
@@ -1072,7 +1113,7 @@ function plannedForm(id){
   const monthly = p ? !!p.monthly : false;
   const body =
     '<label>Ad *</label><input id="pf-name" maxlength="50" value="'+esc(p?p.name:'')+'" placeholder="Məs: Kommunal">'+
-    '<label>Məbləğ *</label><input type="number" id="pf-a" min="0" step="0.01" inputmode="decimal" value="'+(p?p.a:'')+'" placeholder="0.00">'+
+    '<label>Məbləğ *</label><input type="text" id="pf-a" inputmode="decimal" value="'+(p?p.a:'')+'" placeholder="0.00">'+
     '<label>Kateqoriya</label><select id="pf-c">'+expCats().map(c=>'<option'+(p&&p.cat===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>'+
     '<label>Tip</label><div class="seg" id="pf-type">'+
       '<button type="button" data-v="oneoff" class="'+(monthly?'':'on')+'">Bir dəfəlik</button>'+
@@ -1589,6 +1630,7 @@ function openJCal(){
     if(dayI.eng&&(dayI.eng.min||dayI.eng.words)) parts.push('🇬🇧 '+(dayI.eng.min||0)+' dəq');
     if(dayI.pages) parts.push('📖 '+dayI.pages+' səh');
     if(dayI.mood) parts.push(MOODS[dayI.mood-1]+' əhval');
+    if(dayI.violations && dayI.violations.length) parts.push('⚠️ '+dayI.violations.length+' pozuntu');
     info = '<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px;background:var(--surface2)">'+
       '<div style="font-weight:600;margin-bottom:8px">'+fmtDate(d)+'</div>'+
       (parts.length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+parts.map(p=>'<span class="chip" style="font-size:12px;padding:5px 10px">'+p+'</span>').join('')+'</div>':'<div class="empty" style="padding:4px">Bu gündə qeyd yoxdur</div>')+
@@ -1928,6 +1970,12 @@ function vJournal(){
     '<label>Əhval-ruhiyyə</label><div class="scale5">'+[1,2,3,4,5].map(v=>'<button data-act="mood" data-v="'+v+'" class="'+(day.mood===v?'on':'')+'">'+MOODS[v-1]+'</button>').join('')+'</div>'+
     '<label>Enerji səviyyəsi</label><div class="scale5">'+[1,2,3,4,5].map(v=>'<button data-act="energy" data-v="'+v+'" class="'+(day.energy===v?'on':'')+'" style="font-size:13px;font-weight:600">'+v+'</button>').join('')+'</div></div>';
 
+  // Violations
+  if(day.violations && day.violations.length){
+    html += '<div class="card" style="border-color:color-mix(in oklab,var(--red),transparent 55%)"><h3>⚠️ Günün pozuntuları</h3>'+
+      day.violations.map(x=>'<div class="frow"><span>'+(VIO_ICONS[x.type]||'⚠️')+'</span><div style="min-width:0"><div style="font-size:13px">'+esc(x.msg)+'</div>'+(x.reason?'<div style="font-size:11.5px;color:var(--faint)">Səbəb: '+esc(x.reason)+'</div>':'')+'</div></div>').join('')+'</div>';
+  }
+
   // Note
   html += '<div class="card"><h3>✍️ Şəxsi qeyd</h3><textarea id="j-note" rows="3" data-input="note" placeholder="Bu gün haqqında...">'+esc(day.note||'')+'</textarea></div>';
   return html;
@@ -1960,13 +2008,13 @@ function isPR(ex){
 
 /* finance forms */
 function expenseForm(){
-  const body = '<label>Məbləğ *</label><input type="number" id="ef-a" min="0" step="0.01" inputmode="decimal" placeholder="0.00">'+
+  const body = '<label>Məbləğ *</label><input type="text" id="ef-a" inputmode="decimal" placeholder="0.00">'+
     '<label>Kateqoriya</label><select id="ef-c">'+expCats().map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
     '<label>Qeyd</label><input id="ef-n" maxlength="80" placeholder="istəyə bağlı">';
   openModal('Xərc əlavə et', body, '<button class="btn" data-act="saveExpense">Əlavə et</button>');
 }
 function incomeForm(){
-  const body = '<label>Məbləğ *</label><input type="number" id="if-a" min="0" step="0.01" inputmode="decimal" placeholder="0.00">'+
+  const body = '<label>Məbləğ *</label><input type="text" id="if-a" inputmode="decimal" placeholder="0.00">'+
     '<label>Kateqoriya</label><select id="if-c">'+incCats().map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
     '<label>Qeyd</label><input id="if-n" maxlength="80" placeholder="istəyə bağlı">';
   openModal('Gəlir əlavə et', body, '<button class="btn teal" data-act="saveIncome">Əlavə et</button>');
@@ -1974,7 +2022,7 @@ function incomeForm(){
 function exerciseForm(exIndex){
   const dayE = getDay(journalDate) || {};
   const exE = (exIndex!=null && dayE.workout && dayE.workout.ex[exIndex]) ? dayE.workout.ex[exIndex] : null;
-  const setRow = s => '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric" value="'+(s?s.r:'')+'"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal" value="'+(s?(s.w||''):'')+'"></div>';
+  const setRow = s => '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric" value="'+(s?s.r:'')+'"><span style="color:var(--faint)">×</span><input type="text" placeholder="kq" class="xf-w" inputmode="decimal" value="'+(s?(s.w||''):'')+'"></div>';
   const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" list="exnames" value="'+esc(exE?exE.name:'')+'" placeholder="Məs: Bench press">'+
     '<datalist id="exnames">'+allExNames().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
     '<div id="xf-last" class="note-sm"></div>'+
@@ -2002,10 +2050,10 @@ function foodForm(){
   }
   const body = ph + '<label>Yeməyin adı *</label><input id="ff-name" maxlength="60" placeholder="Məs: Toyuq + düyü">'+
     '<label>Kalori (kkal) *</label><input type="number" id="ff-k" min="0" inputmode="numeric" placeholder="450">'+
-    '<div class="row2"><div><label>🥩 Zülal (q)</label><input type="number" id="ff-p" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>'+
-    '<div><label>🍚 Karbohidrat (q)</label><input type="number" id="ff-c" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>'+
-    '<div class="row2"><div><label>🧈 Yağ (q)</label><input type="number" id="ff-f" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>'+
-    '<div><label>🌾 Lif (q)</label><input type="number" id="ff-fib" min="0" step="0.5" inputmode="decimal" placeholder="0"></div></div>'+
+    '<div class="row2"><div><label>🥩 Zülal (q)</label><input type="text" id="ff-p" inputmode="decimal" placeholder="0"></div>'+
+    '<div><label>🍚 Karbohidrat (q)</label><input type="text" id="ff-c" inputmode="decimal" placeholder="0"></div></div>'+
+    '<div class="row2"><div><label>🧈 Yağ (q)</label><input type="text" id="ff-f" inputmode="decimal" placeholder="0"></div>'+
+    '<div><label>🌾 Lif (q)</label><input type="text" id="ff-fib" inputmode="decimal" placeholder="0"></div></div>'+
     '<div class="setrow" style="border:none;margin-top:8px"><span style="flex:1">⭐ Hazır seçim kimi yadda saxla</span><button type="button" class="btn sm ghost" id="ff-save" data-on="0">Xeyr</button></div>';
   openModal('Yemək əlavə et', body, '<button class="btn teal" data-act="saveFood">Əlavə et</button>');
 }
@@ -2226,7 +2274,7 @@ function openSettings(){
     '<div class="row2"><div><label>Addım hədəfi (minimum)</label><input type="number" id="st-steps" min="1000" step="500" value="'+(st.stepsGoal||8000)+'"></div>'+
     '<div><label>Sosial şəbəkə limiti (dəq)</label><input type="number" id="st-screen" min="15" step="15" value="'+(st.screenLimit||180)+'"></div></div>'+
     '<div class="section-t">Bədən və metabolizm</div>'+
-    '<div class="row3" style="gap:8px"><div><label>Çəki (kq)</label><input type="number" id="st-w" min="30" max="300" step="0.5" inputmode="decimal" value="'+((st.body&&st.body.w)||'')+'"></div>'+
+    '<div class="row3" style="gap:8px"><div><label>Çəki (kq)</label><input type="text" id="st-w" inputmode="decimal" value="'+((st.body&&st.body.w)||'')+'"></div>'+
     '<div><label>Boy (sm)</label><input type="number" id="st-h" min="100" max="230" inputmode="numeric" value="'+((st.body&&st.body.h)||'')+'"></div>'+
     '<div><label>Yaş</label><input type="number" id="st-age" min="10" max="100" inputmode="numeric" value="'+((st.body&&st.body.age)||'')+'"></div></div>'+
     '<label>Cins</label><div class="seg" id="st-sex"><button type="button" data-v="m" class="'+((st.body&&st.body.sex)!=='f'?'on':'')+'">Kişi</button><button type="button" data-v="f" class="'+((st.body&&st.body.sex)==='f'?'on':'')+'">Qadın</button></div>'+
@@ -2236,8 +2284,9 @@ function openSettings(){
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
       [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div class="section-t">Maliyyə</div>'+
-    '<div class="row2"><div><label>Cari balans (düzəliş)</label><input type="number" step="0.01" id="st-bal" inputmode="decimal" value="'+(hasFinance()?computedBalance():'')+'" placeholder="avto"></div>'+
+    '<div class="row2"><div><label>Cari balans (düzəliş)</label><input type="text" id="st-bal" inputmode="decimal" value="'+(hasFinance()?computedBalance():'')+'" placeholder="avto"></div>'+
     '<div><label>Kritik hədd (bildiriş)</label><input type="number" id="st-low" min="0" value="'+(st.lowBalance!=null?st.lowBalance:50)+'"></div></div>'+
+    '<label>Gündəlik xərc limiti — keçəndə səbəb soruşulur (0 = sönülü)</label><input type="number" id="st-spend" min="0" value="'+(st.spendLimit!=null?st.spendLimit:100)+'">'+
     '<div class="note-sm">Balans bütün gəlir və xərclərdən <b>avtomatik</b> hesablanır. Real balansınla fərq varsa, düzgün rəqəmi yuxarı yaz — sistem özünü ona kökləyir və sonrakı hər gəlir/xərc avtomatik davam edir.</div>'+
     '<div class="section-t">Xərc kateqoriyaları</div>'+
     expCats().map((c,i)=>'<div class="setrow"><span style="flex:1">'+esc(c)+'</span><button class="fx" data-act="delExpCat" data-i="'+i+'">✕</button></div>').join('')+
@@ -2335,16 +2384,21 @@ const ACTIONS = {
   addIncome(){ incomeForm(); },
   addExpenseToday(){ closeModal(); route='journal'; journalDate=todayStr(); render(); expenseForm(); },
   saveExpense(){
-    const a = Number($('#ef-a').value);
+    const a = numv($('#ef-a').value);
     if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
     const day = getDay(journalDate, true);
     day.exp.push({id:uid(), a, c:$('#ef-c').value, n:$('#ef-n').value.trim(), t:Date.now()});
     adjustBalance(-a);
     journalXP(journalDate,'exp');
     touch(dayKey(journalDate)); closeModal(); render();
+    const sl = S.settings.spendLimit||0;
+    if(sl>0 && journalDate===todayStr()){
+      const sp = daySpend(todayStr());
+      if(sp > sl && sp-a <= sl) setTimeout(()=>pushViolation('overspend','Gündəlik xərc limitini keçdin: '+fmtMoney(sp)+' / '+fmtMoney(sl)), 1200);
+    }
   },
   saveIncome(){
-    const a = Number($('#if-a').value);
+    const a = numv($('#if-a').value);
     if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
     const day = getDay(journalDate, true);
     day.inc.push({id:uid(), a, c:$('#if-c').value, n:$('#if-n').value.trim(), t:Date.now()});
@@ -2378,7 +2432,7 @@ const ACTIONS = {
     const w = $('#xf-sets');
     const div = document.createElement('div');
     div.className='ex-set';
-    div.innerHTML = '<input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal">';
+    div.innerHTML = '<input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="text" placeholder="kq" class="xf-w" inputmode="decimal">';
     w.appendChild(div);
   },
   saveExercise(el){
@@ -2387,7 +2441,7 @@ const ACTIONS = {
     const sets = [];
     document.querySelectorAll('#xf-sets .ex-set').forEach(row=>{
       const r = Number(row.querySelector('.xf-r').value)||0;
-      const w = Number(row.querySelector('.xf-w').value)||0;
+      const w = numv(row.querySelector('.xf-w').value);
       if(r>0) sets.push({r,w});
     });
     if(!sets.length){ toast('Ən azı bir set daxil et', false); return; }
@@ -2485,10 +2539,11 @@ const ACTIONS = {
     S.settings.stepsGoal = Number($('#st-steps').value)||8000;
     S.settings.screenLimit = Number($('#st-screen').value)||180;
     const bv = $('#st-bal').value;
-    if(bv !== '') S.settings.balOffset = Math.round(((Number(bv)||0) - totalNet())*100)/100;
+    if(bv !== '') S.settings.balOffset = Math.round((numv(bv) - totalNet())*100)/100;
     S.settings.balance = null;
     S.settings.lowBalance = Number($('#st-low').value)||0;
-    const bw = Number($('#st-w').value)||0, bh = Number($('#st-h').value)||0, ba = Number($('#st-age').value)||0;
+    S.settings.spendLimit = Number($('#st-spend').value)||0;
+    const bw = numv($('#st-w').value), bh = Number($('#st-h').value)||0, ba = Number($('#st-age').value)||0;
     if(bw && bh && ba) S.settings.body = {w:bw, h:bh, age:ba, sex:(($('#st-sex .on')||{dataset:{v:'m'}}).dataset.v)};
     else S.settings.body = null;
     const th = ($('#st-theme .on')||{dataset:{v:'system'}}).dataset.v;
@@ -2510,12 +2565,15 @@ const ACTIONS = {
   addFood(){ foodForm(); },
   saveFood(){
     const name = $('#ff-name').value.trim();
-    const k = Number($('#ff-k').value);
+    const k = numv($('#ff-k').value);
     if(!name || $('#ff-k').value==='' || !(k>=0)){ toast('Ad və kalori daxil et', false); return; }
-    const vals = {name, k, p:Number($('#ff-p').value)||0, c:Number($('#ff-c').value)||0, f:Number($('#ff-f').value)||0, fib:Number($('#ff-fib').value)||0};
+    const vals = {name, k, p:numv($('#ff-p').value), c:numv($('#ff-c').value), f:numv($('#ff-f').value), fib:numv($('#ff-fib').value)};
     const day = getDay(journalDate, true);
     day.food = day.food||[];
+    const prevIn = day.food.reduce((s,x)=>s+(Number(x.k)||0),0);
     day.food.push(Object.assign({id:uid()}, vals));
+    const kGoal = S.settings.kcalGoal||2500;
+    if(journalDate===todayStr() && prevIn<=kGoal && prevIn+vals.k>kGoal) setTimeout(()=>pushViolation('overeat','Kalori hədəfini keçdin: '+Math.round(prevIn+vals.k)+' / '+kGoal+' kkal'), 1600);
     if($('#ff-save') && $('#ff-save').dataset.on==='1'){
       S.settings.foodPresets = S.settings.foodPresets||[];
       if(!S.settings.foodPresets.some(x=>x.name.toLowerCase()===name.toLowerCase())){
@@ -2532,7 +2590,10 @@ const ACTIONS = {
     const p = (S.settings.foodPresets||[]).find(x=>x.id===el.dataset.id); if(!p) return;
     const day = getDay(journalDate, true);
     day.food = day.food||[];
+    const prevIn = day.food.reduce((s,x)=>s+(Number(x.k)||0),0);
     day.food.push({id:uid(), name:p.name, k:p.k||0, p:p.p||0, c:p.c||0, f:p.f||0, fib:p.fib||0});
+    const kGoal = S.settings.kcalGoal||2500;
+    if(journalDate===todayStr() && prevIn<=kGoal && prevIn+(p.k||0)>kGoal) setTimeout(()=>pushViolation('overeat','Kalori hədəfini keçdin: '+Math.round(prevIn+(p.k||0))+' / '+kGoal+' kkal'), 1800);
     journalXP(journalDate,'food');
     touch(dayKey(journalDate)); closeModal(); render();
     toast('🍽️ '+p.name+' əlavə olundu (+'+(p.k||0)+' kkal)', true);
@@ -2667,7 +2728,7 @@ const ACTIONS = {
   },
   savePlanned(el){
     const name = $('#pf-name').value.trim();
-    const a = Number($('#pf-a').value);
+    const a = numv($('#pf-a').value);
     if(!name || !a || a<=0){ toast('Ad və məbləğ daxil et', false); return; }
     const monthly = ($('#pf-type .on')||{dataset:{v:'oneoff'}}).dataset.v === 'monthly';
     const data = {name, a, cat:$('#pf-c').value, monthly,
@@ -2727,6 +2788,18 @@ const ACTIONS = {
     S.settings.incCats = incCats();
     S.settings.incCats.splice(Number(el.dataset.i),1);
     touch('settings'); openSettings();
+  },
+  saveViolation(){
+    const reason = $('#vio-reason').value.trim();
+    if(!reason){ toast('Səbəbini yaz — qaçma 😤', false); return; }
+    const v = curVio; curVio = null;
+    const d = getDay(v.date, true);
+    d.violations = d.violations||[];
+    d.violations.push({type:v.type, msg:v.msg, reason, t:Date.now()});
+    touch(dayKey(v.date));
+    closeModal(); render();
+    toast('📝 Qeyd olundu — nəzarət səndədir', true);
+    setTimeout(tryShowViolation, 700);
   },
   exportData, importData,
   doImport(){
@@ -2802,7 +2875,10 @@ document.addEventListener('change', e => {
     if(key==='burn') setTimeout(verdictToast, 400);
     if(key==='screen'){
       const lim = S.settings.screenLimit||180;
-      if(v > lim && old <= lim){ toast('⚠️ Sosial şəbəkə limiti keçildi: '+fmtMin(v)+' / '+fmtMin(lim), false); sysNotify('📱 Həyat OS', 'Sosial şəbəkə limiti keçildi: '+fmtMin(v)+'. Telefonu yerə qoy!'); }
+      if(v > lim && old <= lim){
+        toast('⚠️ Sosial şəbəkə limiti keçildi: '+fmtMin(v)+' / '+fmtMin(lim), false);
+        if(journalDate===todayStr()) setTimeout(()=>pushViolation('social','Sosial şəbəkə limitini keçdin: '+fmtMin(v)+' / '+fmtMin(lim)), 900);
+      }
       setTimeout(render, 50);
     }
     if(key==='steps'){
