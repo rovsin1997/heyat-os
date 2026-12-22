@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '20';
+const APP_VER = '21';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -387,7 +387,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], burn:0, eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -721,7 +721,20 @@ function processPastDays(){
   }
   p.lastProcessedDay = addDays(today, -1);
   pruneHistory();
-  if(changed){ touch('profile'); checkAchievements(); }
+  if(changed){
+    touch('profile'); checkAchievements();
+    const yd = getDay(addDays(today,-1));
+    if(yd){
+      const sg = S.settings.stepsGoal||8000, sl = S.settings.screenLimit||180;
+      const miss = [];
+      if(yd.steps!=null && yd.steps>0 && yd.steps < sg) miss.push('👣 addım '+yd.steps+'/'+sg);
+      if((yd.screen||0) > sl) miss.push('📱 ekran '+fmtMin(yd.screen)+' (limit '+fmtMin(sl)+')');
+      if(miss.length){
+        setTimeout(()=>{ toast('Dünənki hədəflər alınmadı: '+miss.join(' · '), false); }, 1200);
+        sysNotify('🎯 Həyat OS', 'Dünən: '+miss.join(', ')+' — bu gün düzəlt!');
+      }
+    }
+  }
 }
 function resolveReview(idx, action){
   const p = S.profile;
@@ -1395,7 +1408,7 @@ function vDash(){
   html += '<div class="row3" style="margin-top:10px">'+
     tile('🇬🇧 İngilis', (engD.min||0)+' dəq', (engD.words||0)+' yeni söz', engD.min>=30?'good':'')+
     tile('🎓 Dərs', fmtMin(day.study||0),'','')+
-    tile('👣 Addım', day.steps||0,'','')+
+    tile('👣 Addım', (day.steps||0).toLocaleString('az'), 'hədəf '+(S.settings.stepsGoal||8000).toLocaleString('az'), (day.steps||0)>=(S.settings.stepsGoal||8000)?'good':'')+
   '</div>';
 
   // tasks today
@@ -1878,13 +1891,30 @@ function vJournal(){
       '<button class="btn ghost sm" style="flex:1" data-act="water" data-v="-250">−250</button>'+
     '</div></div>';
 
+  // Steps
+  const stepsGoal = S.settings.stepsGoal||8000;
+  const stepsV = day.steps||0;
+  html += '<div class="card"><h3>👣 Addım <span class="r" style="color:'+(stepsV>=stepsGoal?'var(--teal)':'var(--gold)')+'">'+stepsV.toLocaleString('az')+' / '+stepsGoal.toLocaleString('az')+'</span></h3>'+
+    '<div class="hbar" style="height:8px"><i style="width:'+clamp(stepsV/stepsGoal*100,0,100)+'%;background:var(--teal)"></i></div>'+
+    '<div class="jfield" style="border:none"><div class="jl">Bugünkü addım sayı</div><input type="number" min="0" inputmode="numeric" value="'+(day.steps||'')+'" placeholder="0" data-input="metric" data-key="steps"><div class="ju"></div></div>'+
+    (stepsV>=stepsGoal?'<div class="note-sm" style="color:var(--teal)">✓ Hədəfə çatdın — afərin!</div>':'<div class="note-sm">Hədəfə <b>'+(stepsGoal-stepsV).toLocaleString('az')+'</b> addım qalıb</div>')+
+  '</div>';
+
+  // Screen time
+  const scrLim = S.settings.screenLimit||180;
+  const scrV = day.screen||0;
+  const scrOver = scrV > scrLim;
+  html += '<div class="card"><h3>📱 Ekran vaxtı <span class="r" style="color:'+(scrOver?'var(--red)':'var(--muted)')+'">'+fmtMin(scrV)+' / '+fmtMin(scrLim)+'</span></h3>'+
+    '<div class="hbar" style="height:8px"><i style="width:'+clamp(scrV/scrLim*100,0,100)+'%;background:'+(scrOver?'var(--red)':'var(--blue)')+'"></i></div>'+
+    '<div class="jfield" style="border:none"><div class="jl">Bu gün ekranda</div><input type="number" min="0" inputmode="numeric" value="'+(day.screen||'')+'" placeholder="0" data-input="metric" data-key="screen"><div class="ju">dəq</div></div>'+
+    (scrOver?'<div class="note-sm" style="color:var(--red)">⚠️ Limiti '+fmtMin(scrV-scrLim)+' keçmisən — telefonu yerə qoy!</div>':'<div class="note-sm">Limitə '+fmtMin(scrLim-scrV)+' qalıb</div>')+
+  '</div>';
+
   // Other metrics
   html += '<div class="card"><h3>📊 Digər fəaliyyətlər</h3>'+
     jfield('📖 Oxunan səhifə','pages',day.pages,'səh')+
     jfield('⏱️ Oxu müddəti','readMin',day.readMin,'dəq')+
     jfield('🎓 Dərs','study',day.study,'dəq')+
-    jfield('📱 Ekran vaxtı','screen',day.screen,'dəq')+
-    jfield('👣 Addım','steps',day.steps,'')+
     (S.settings.customMetrics||[]).map(m => jfieldCustom(m, (day.custom||{})[m.id])).join('')+
   '</div>';
 
@@ -2199,6 +2229,8 @@ function openSettings(){
     '<div><label>Siqaret limiti</label><input type="number" id="st-cig" min="0" value="'+(st.cigLimit!=null?st.cigLimit:10)+'"></div></div>'+
     '<div class="row2"><div><label>Kalori hədəfi (kkal)</label><input type="number" id="st-kcal" min="800" step="50" value="'+(st.kcalGoal||2500)+'"></div>'+
     '<div><label>Həftəlik zal hədəfi</label><input type="number" id="st-gym" min="1" max="7" value="'+(st.gymTarget||4)+'"></div></div>'+
+    '<div class="row2"><div><label>Addım hədəfi (minimum)</label><input type="number" id="st-steps" min="1000" step="500" value="'+(st.stepsGoal||8000)+'"></div>'+
+    '<div><label>Ekran limiti (dəq, maksimum)</label><input type="number" id="st-screen" min="15" step="15" value="'+(st.screenLimit||180)+'"></div></div>'+
     '<div class="section-t">Bədən və metabolizm</div>'+
     '<div class="row3" style="gap:8px"><div><label>Çəki (kq)</label><input type="number" id="st-w" min="30" max="300" step="0.5" inputmode="decimal" value="'+((st.body&&st.body.w)||'')+'"></div>'+
     '<div><label>Boy (sm)</label><input type="number" id="st-h" min="100" max="230" inputmode="numeric" value="'+((st.body&&st.body.h)||'')+'"></div>'+
@@ -2456,6 +2488,8 @@ const ACTIONS = {
     S.settings.cigLimit = Number($('#st-cig').value)||0;
     S.settings.kcalGoal = Number($('#st-kcal').value)||2500;
     S.settings.gymTarget = clamp(Number($('#st-gym').value)||4, 1, 7);
+    S.settings.stepsGoal = Number($('#st-steps').value)||8000;
+    S.settings.screenLimit = Number($('#st-screen').value)||180;
     const bv = $('#st-bal').value;
     if(bv !== '') S.settings.balOffset = Math.round(((Number(bv)||0) - totalNet())*100)/100;
     S.settings.balance = null;
@@ -2772,6 +2806,16 @@ document.addEventListener('change', e => {
     day[key] = v;
     if(key==='pages' && v>old){ S.profile.counters.pages += (v-old); touch('profile'); checkAchievements(); }
     if(key==='burn') setTimeout(verdictToast, 400);
+    if(key==='screen'){
+      const lim = S.settings.screenLimit||180;
+      if(v > lim && old <= lim){ toast('⚠️ Ekran limiti keçildi: '+fmtMin(v)+' / '+fmtMin(lim), false); sysNotify('📱 Həyat OS', 'Ekran vaxtı limiti keçildi: '+fmtMin(v)+'. Telefonu yerə qoy!'); }
+      setTimeout(render, 50);
+    }
+    if(key==='steps'){
+      const sg = S.settings.stepsGoal||8000;
+      if(v >= sg && old < sg) toast('👣 Addım hədəfinə çatdın: '+v.toLocaleString('az')+' ✓', true);
+      setTimeout(render, 50);
+    }
     if(v>0) journalXP(journalDate, key);
     touch(dayKey(journalDate));
   } else if(inp==='customMetric'){
