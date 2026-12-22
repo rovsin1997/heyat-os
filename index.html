@@ -546,6 +546,15 @@ function openTimeCheck(id, dateStr){
     '<label>Faktiki saat neçədə etdin?</label><input type="time" id="tc-time" value="'+hm+'">';
   openModal('⏱ Vaxt yoxlaması', body, '<button class="btn" data-act="tcConfirm" data-id="'+t.id+'" data-date="'+dateStr+'">Təsdiqlə</button>');
 }
+function icsEscape(s){ return String(s).replace(/\\/g,'\\\\').replace(/;/g,'\;').replace(/,/g,'\\,').replace(/\n/g,'\\n'); }
+function offerIcs(id){
+  const t = S.tasks.items.find(x=>x.id===id); if(!t || !t.rem) return;
+  const body = '<div style="text-align:center;padding:4px 0"><div style="font-size:30px">📅</div>'+
+    '<div style="font-weight:600;margin-top:6px">Zəmanətli xatırlatma istəyirsən?</div>'+
+    '<div class="note-sm" style="margin-top:7px;text-align:left">iPhone bağlı tətbiqə bildiriş göndərməyə icazə vermir. Bu düymə xatırlatmanı <b>iPhone Təqviminə</b> salır — tətbiq bağlı olsa belə <b>'+esc(t.rem.date)+' '+esc(t.rem.time)+'</b>-də telefon əsl bildiriş verəcək.<br><br>Düyməyə bas → endirilən faylı aç → "Add All" ("Hamısını əlavə et").</div></div>';
+  openModal('📅 Təqvimə əlavə et', body,
+    '<button class="btn ghost sm" data-act="closeModal">Lazım deyil</button><button class="btn" data-act="dlIcs" data-id="'+t.id+'">Təqvimə əlavə et</button>');
+}
 function toggleTask(id, dateStr, actualTime){
   const t = S.tasks.items.find(x => x.id === id); if(!t) return;
   const today = todayStr();
@@ -900,7 +909,6 @@ async function sysNotify(title, body){
   }catch(e){}
 }
 function checkReminders(){
-  if(!S.settings.notifEnabled) return;
   const now = new Date();
   const today = todayStr();
   const hm = pad(now.getHours())+':'+pad(now.getMinutes());
@@ -911,7 +919,7 @@ function checkReminders(){
     if(t.rem.date < today || (t.rem.date===today && t.rem.time<=hm)){
       t.rem.fired = true; changed = true;
       toast('⏰ Xatırlatma: '+t.name.slice(0,40), true);
-      sysNotify('⏰ Həyat OS', t.name + (t.time?' — saat '+t.time:''));
+      if(S.settings.notifEnabled) sysNotify('⏰ Həyat OS', t.name + (t.time?' — saat '+t.time:''));
     }
   }
   if(changed){ touch('tasks'); if(route==='tasks'||route==='dash') render(); }
@@ -1300,16 +1308,18 @@ function saveTask(id){
   const remTime = $('#tf-remtime').value;
   data.rem = remTime ? {date: ($('#tf-remdate').value || date), time: remTime, fired:false} : null;
   if(repeat==='weekly' && !days.length){ toast('Həftənin günlərini seç', false); return; }
+  let savedId = id;
   if(id){
     const t = S.tasks.items.find(x=>x.id===id);
     Object.assign(t, data);
   } else {
-    S.tasks.items.push(Object.assign({id:uid(), createdAt:Date.now(), done:false, doneDates:{}, excuses:{}, carried:0}, data));
+    savedId = uid();
+    S.tasks.items.push(Object.assign({id:savedId, createdAt:Date.now(), done:false, doneDates:{}, excuses:{}, carried:0}, data));
   }
   touch('tasks');
   closeModal(); render();
   toast('Tapşırıq yadda saxlanıldı ✓', true);
-  if(data.rem && !S.settings.notifEnabled) setTimeout(()=>toast('🔔 Xatırlatmanın işləməsi üçün Tənzimləmələrdə bildirişləri aç', false), 900);
+  if(data.rem) setTimeout(()=>offerIcs(savedId), 500);
 }
 function openTaskDetail(id){
   const t = S.tasks.items.find(x=>x.id===id); if(!t) return;
@@ -1764,8 +1774,8 @@ function openSettings(){
     '<div><label>Siqaret limiti</label><input type="number" id="st-cig" min="0" value="'+(st.cigLimit!=null?st.cigLimit:10)+'"></div></div>'+
     '<div class="row2"><div><label>Kalori hədəfi (kkal)</label><input type="number" id="st-kcal" min="800" step="50" value="'+(st.kcalGoal||2500)+'"></div>'+
     '<div><label>Həftəlik zal hədəfi</label><input type="number" id="st-gym" min="1" max="7" value="'+(st.gymTarget||4)+'"></div></div>'+
-    '<div class="setrow" style="margin-top:12px"><span style="flex:1">🔔 Bildirişlər (xatırlatmalar)</span><button type="button" class="tgl'+(st.notifEnabled?' on':'')+'" data-act="toggleNotif" aria-label="bildirişləri aç/bağla"><i></i></button></div>'+
-    '<div class="note-sm">Xatırlatma vaxtı çatanda tətbiq bildiriş göstərir. Qeyd: bildirişin gəlməsi üçün tətbiq açıq olmalıdır — bağlı olubsa, növbəti açılışda gecikmiş xatırlatmalar göstərilir.</div>'+
+    '<div class="setrow" style="margin-top:12px"><span style="flex:1">🔔 Sistem bildirişləri</span><button type="button" class="tgl'+(st.notifEnabled?' on':'')+'" data-act="toggleNotif" aria-label="bildirişləri aç/bağla"><i></i></button></div>'+
+    '<div class="note-sm">Tətbiq içi xatırlatmalar həmişə işləyir (tətbiq açıq olanda və açılan kimi). Sistem bildirişi icazəsi: '+(('Notification' in window)?(Notification.permission==='granted'?'verilib ✓':(Notification.permission==='denied'?'rədd edilib — iPhone Parametrlər → Bildirişlər-dən aç':'toggle açanda soruşulacaq')):'bu rejimdə dəstəklənmir')+'.<br><b>Zəmanətli xatırlatma:</b> tapşırığı xatırlatma ilə saxlayanda çıxan "📅 Təqvimə əlavə et" düyməsindən istifadə et — tətbiq bağlı olsa belə iPhone Təqvimi bildiriş verir.</div>'+
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
       [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div class="section-t">Maliyyə</div>'+
@@ -2083,6 +2093,23 @@ const ACTIONS = {
     toast('🇬🇧 Qeyd edildi: '+(day.eng.min||0)+' dəq · '+(day.eng.words||0)+' söz', true);
   },
   quickFood(){ closeModal(); route='journal'; journalDate=todayStr(); render(); foodForm(); },
+  dlIcs(el){
+    const t = S.tasks.items.find(x=>x.id===el.dataset.id);
+    if(!t || !t.rem){ closeModal(); return; }
+    const dt = t.rem.date.replace(/-/g,'')+'T'+t.rem.time.replace(':','')+'00';
+    const stamp = new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+    const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//HeyatOS//AZ\r\nBEGIN:VEVENT\r\nUID:'+t.id+'@heyatos\r\nDTSTAMP:'+stamp+'\r\nDTSTART:'+dt+'\r\nDURATION:PT15M\r\nSUMMARY:'+icsEscape('⏰ '+t.name)+'\r\nDESCRIPTION:'+icsEscape('Həyat OS xatırlatması')+'\r\nBEGIN:VALARM\r\nTRIGGER:PT0M\r\nACTION:DISPLAY\r\nDESCRIPTION:'+icsEscape(t.name)+'\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+    try{
+      const blob = new Blob([ics], {type:'text/calendar'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'xatirlatma.ics';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+      toast('📅 Fayl endirildi — aç və təqvimə əlavə et', true);
+    }catch(e){ toast('Alınmadı — xatırlatmanı əllə təqvimə yaz', false); }
+    closeModal();
+  },
   tcConfirm(el){
     const v = $('#tc-time').value;
     if(!v){ toast('Saatı daxil et', false); return; }
