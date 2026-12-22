@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '24';
+const APP_VER = '25';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -388,7 +388,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, dayReport:true, logNudges:true, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, dayReport:true, logNudges:true, sleepSched:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], burn:0, eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -571,13 +571,35 @@ function offerIcs(id){
   openModal('📅 Təqvimə əlavə et', body,
     '<button class="btn ghost sm" data-act="closeModal">Lazım deyil</button><button class="btn" data-act="dlIcs" data-id="'+t.id+'">Təqvimə əlavə et</button>');
 }
+function syncSleepTasks(){
+  const ss = S.settings.sleepSched;
+  const ensure = (id, name, time) => {
+    let t = S.tasks.items.find(x=>x.id===id);
+    if(!t){
+      S.tasks.items.push({id, name, desc:'', cat:'health', prio:2, date:todayStr(), time, dur:0, pen:null, repeat:'daily', days:[], top3:false, createdAt:Date.now(), done:false, doneDates:{}, excuses:{}, carried:0, rem:null, sys:true});
+    } else { t.name = name; t.time = time; t.repeat = 'daily'; }
+  };
+  if(ss && ss.on){
+    ensure('sys-sleep', '😴 Vaxtında yat', ss.bed||'23:30');
+    ensure('sys-wake', '⏰ Vaxtında dur', ss.wake||'07:00');
+  } else {
+    S.tasks.items = S.tasks.items.filter(x=>x.id!=='sys-sleep' && x.id!=='sys-wake');
+    S.profile.pendingReview = S.profile.pendingReview.filter(x=>x.id!=='sys-sleep' && x.id!=='sys-wake');
+    touch('profile');
+  }
+  touch('tasks');
+}
 function toggleTask(id, dateStr, actualTime){
   const t = S.tasks.items.find(x => x.id === id); if(!t) return;
   const today = todayStr();
   const completing = t.repeat==='none' ? !t.done : !(t.doneDates && t.doneDates[dateStr]);
   if(completing && t.time && actualTime===undefined && dateStr===today){ openTimeCheck(id, dateStr); return; }
   let late = false;
-  if(completing && t.time && actualTime) late = timeDiffMin(t.time, actualTime) > 15;
+  if(completing && t.time && actualTime){
+    let dmin = timeDiffMin(t.time, actualTime);
+    if(dmin < -720) dmin += 1440;
+    late = dmin > 15;
+  }
   if(t.repeat === 'none'){
     if(!t.done){
       t.done = true; t.doneAt = Date.now(); t.doneOn = today;
@@ -600,6 +622,21 @@ function toggleTask(id, dateStr, actualTime){
       if(dateStr === today){ gainXP(-t.doneDates[dateStr], 'Geri alındı'); S.profile.counters.tasksDone = Math.max(0, S.profile.counters.tasksDone-1); }
       delete t.doneDates[dateStr];
       if(t.doneTimes) delete t.doneTimes[dateStr];
+    }
+  }
+  if(completing && actualTime && (t.id==='sys-wake' || t.id==='sys-sleep')){
+    if(t.id==='sys-wake'){
+      const dRec = getDay(dateStr, true);
+      dRec.sleep = dRec.sleep||{bed:'',wake:''};
+      dRec.sleep.wake = actualTime;
+      S.profile.counters.sleepLogs++;
+      touch(dayKey(dateStr));
+    } else {
+      const target = actualTime < '12:00' ? dateStr : addDays(dateStr, 1);
+      const dRec = getDay(target, true);
+      dRec.sleep = dRec.sleep||{bed:'',wake:''};
+      dRec.sleep.bed = actualTime;
+      touch(dayKey(target));
     }
   }
   if(completing && t.time && actualTime){
@@ -2350,6 +2387,11 @@ function openSettings(){
     '<div class="note-sm">Tətbiq içi xatırlatmalar həmişə işləyir (tətbiq açıq olanda və açılan kimi). Sistem bildirişi icazəsi: '+(('Notification' in window)?(Notification.permission==='granted'?'verilib ✓':(Notification.permission==='denied'?'rədd edilib — iPhone Parametrlər → Bildirişlər-dən aç':'toggle açanda soruşulacaq')):'bu rejimdə dəstəklənmir')+'.<br><b>Zəmanətli xatırlatma:</b> tapşırığı xatırlatma ilə saxlayanda çıxan "📅 Təqvimə əlavə et" düyməsindən istifadə et — tətbiq bağlı olsa belə iPhone Təqvimi bildiriş verir.</div>'+
     '<div class="setrow"><span style="flex:1">🌙 Axşam hesabatı (20:00-dan sonra)</span><button type="button" class="tgl'+(st.dayReport!==false?' on':'')+'" data-act="togDayReport"><i></i></button></div>'+
     '<div class="setrow"><span style="flex:1">📝 Qeyd xatırlatmaları (11:00 / 15:00 / 19:00)</span><button type="button" class="tgl'+(st.logNudges!==false?' on':'')+'" data-act="togNudges"><i></i></button></div>'+
+    '<div class="section-t">😴 Yuxu rejimi tapşırıqları</div>'+
+    '<div class="setrow"><span style="flex:1">Yatma/durma vaxtlarını gündəlik tapşırıq et</span><button type="button" class="tgl'+(st.sleepSched&&st.sleepSched.on?' on':'')+'" data-act="togSleepSched"><i></i></button></div>'+
+    '<div class="row2"><div><label>😴 Yatma vaxtı</label><input type="time" id="st-bed" value="'+esc((st.sleepSched&&st.sleepSched.bed)||'23:30')+'"></div>'+
+    '<div><label>⏰ Durma vaxtı</label><input type="time" id="st-wake" value="'+esc((st.sleepSched&&st.sleepSched.wake)||'07:00')+'"></div></div>'+
+    '<div class="note-sm">Aktiv edəndə hər gün iki tapşırıq yaranır: "😴 Vaxtında yat" və "⏰ Vaxtında dur". Tamamlayanda faktiki saat soruşulur — 15 dəq+ gecikmə XP cəzası alır, yazdığın saat jurnalın yuxu bölməsinə avtomatik düşür.</div>'+
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
       [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div class="section-t">Maliyyə</div>'+
@@ -2612,6 +2654,10 @@ const ACTIONS = {
     S.settings.balance = null;
     S.settings.lowBalance = Number($('#st-low').value)||0;
     S.settings.spendLimit = Number($('#st-spend').value)||0;
+    S.settings.sleepSched = S.settings.sleepSched || {on:false};
+    S.settings.sleepSched.bed = $('#st-bed').value || '23:30';
+    S.settings.sleepSched.wake = $('#st-wake').value || '07:00';
+    syncSleepTasks();
     const bw = numv($('#st-w').value), bh = Number($('#st-h').value)||0, ba = Number($('#st-age').value)||0;
     if(bw && bh && ba) S.settings.body = {w:bw, h:bh, age:ba, sex:(($('#st-sex .on')||{dataset:{v:'m'}}).dataset.v)};
     else S.settings.body = null;
@@ -2869,6 +2915,12 @@ const ACTIONS = {
     closeModal(); render();
     toast('📝 Qeyd olundu — nəzarət səndədir', true);
     setTimeout(tryShowViolation, 700);
+  },
+  togSleepSched(el){
+    S.settings.sleepSched = S.settings.sleepSched || {bed:'23:30', wake:'07:00', on:false};
+    S.settings.sleepSched.on = !S.settings.sleepSched.on;
+    el.classList.toggle('on', S.settings.sleepSched.on);
+    touch('settings');
   },
   togDayReport(el){ S.settings.dayReport = S.settings.dayReport===false ? true : false; el.classList.toggle('on', S.settings.dayReport!==false); touch('settings'); },
   togNudges(el){ S.settings.logNudges = S.settings.logNudges===false ? true : false; el.classList.toggle('on', S.settings.logNudges!==false); touch('settings'); },
