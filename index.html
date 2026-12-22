@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '19';
+const APP_VER = '20';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -808,8 +808,7 @@ function bmr(){
   return Math.round(b.sex==='f' ? 10*b.w + 6.25*b.h - 5*b.age - 161 : 10*b.w + 6.25*b.h - 5*b.age + 5);
 }
 function tdee(){
-  const base = bmr(); if(base==null) return null;
-  return Math.round(base * ((S.settings.body && S.settings.body.act) || 1.4));
+  return bmr();
 }
 function kcalNet(day){
   const t = tdee(); if(t==null || !day) return null;
@@ -1838,7 +1837,7 @@ function vJournal(){
     if(innJ > 0 || brnJ > 0){
       const netJ = Math.round(innJ - tdJ - brnJ);
       const vJ = netVerdict(netJ);
-      html += '<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--surface2);font-size:12.5px;line-height:1.6">⚡ <b>Enerji balansı:</b> qəbul '+innJ+' − metabolizm '+tdJ+' − məşq '+brnJ+' = <b style="color:'+vJ.c+'">'+(netJ>0?'+':'')+netJ+' kkal</b><br>Nəticə: <b style="color:'+vJ.c+'">'+vJ.t+'</b></div>';
+      html += '<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--surface2);font-size:12.5px;line-height:1.6">⚡ <b>Enerji balansı:</b> qəbul '+innJ+' − BMR '+tdJ+' − yandırılan '+brnJ+' = <b style="color:'+vJ.c+'">'+(netJ>0?'+':'')+netJ+' kkal</b><br>Nəticə: <b style="color:'+vJ.c+'">'+vJ.t+'</b></div>';
     }
   } else {
     html += '<div class="note-sm" style="margin-top:8px">⚡ Arıqlama/kökəlmə analizi üçün <button class="fx" style="color:var(--gold);padding:0;font-size:12px" data-act="openSettings">Tənzimləmələrdə</button> bədən məlumatlarını (çəki, boy, yaş) doldur.</div>';
@@ -2205,8 +2204,7 @@ function openSettings(){
     '<div><label>Boy (sm)</label><input type="number" id="st-h" min="100" max="230" inputmode="numeric" value="'+((st.body&&st.body.h)||'')+'"></div>'+
     '<div><label>Yaş</label><input type="number" id="st-age" min="10" max="100" inputmode="numeric" value="'+((st.body&&st.body.age)||'')+'"></div></div>'+
     '<label>Cins</label><div class="seg" id="st-sex"><button type="button" data-v="m" class="'+((st.body&&st.body.sex)!=='f'?'on':'')+'">Kişi</button><button type="button" data-v="f" class="'+((st.body&&st.body.sex)==='f'?'on':'')+'">Qadın</button></div>'+
-    '<label>Aktivlik səviyyəsi</label><select id="st-act">'+[['1.2','Oturaq (idmansız)'],['1.375','Az aktiv (həftədə 1-2 məşq)'],['1.55','Orta (həftədə 3-5 məşq)'],['1.725','Çox aktiv (hər gün)']].map(x=>'<option value="'+x[0]+'"'+(String((st.body&&st.body.act)||'1.55')===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
-    (tdee()!=null?'<div class="note-sm">Bazal metabolizm (BMR): <b>'+bmr()+' kkal</b> · Gündəlik ümumi yandırma (TDEE): <b>'+tdee()+' kkal</b> — qida balansında avtomatik çıxılır.</div>':'<div class="note-sm">Doldurub saxla → tətbiq gündəlik metabolizm yandırmanı hesablayıb arıqlama/kökəlmə analizini aparacaq.</div>')+
+    (bmr()!=null?'<div class="note-sm">Bazal metabolizm (BMR): <b>'+bmr()+' kkal/gün</b> — enerji balansında avtomatik çıxılır. Məşq və digər aktivliyi özün "🔥 Yandırılan" sahəsinə yazırsan.</div>':'<div class="note-sm">Doldurub saxla → tətbiq BMR-ı hesablayıb arıqlama/kökəlmə analizini aparacaq.</div>')+
     '<div class="setrow" style="margin-top:12px"><span style="flex:1">🔔 Sistem bildirişləri</span><button type="button" class="tgl'+(st.notifEnabled?' on':'')+'" data-act="toggleNotif" aria-label="bildirişləri aç/bağla"><i></i></button></div>'+
     '<div class="note-sm">Tətbiq içi xatırlatmalar həmişə işləyir (tətbiq açıq olanda və açılan kimi). Sistem bildirişi icazəsi: '+(('Notification' in window)?(Notification.permission==='granted'?'verilib ✓':(Notification.permission==='denied'?'rədd edilib — iPhone Parametrlər → Bildirişlər-dən aç':'toggle açanda soruşulacaq')):'bu rejimdə dəstəklənmir')+'.<br><b>Zəmanətli xatırlatma:</b> tapşırığı xatırlatma ilə saxlayanda çıxan "📅 Təqvimə əlavə et" düyməsindən istifadə et — tətbiq bağlı olsa belə iPhone Təqvimi bildiriş verir.</div>'+
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
@@ -2463,7 +2461,7 @@ const ACTIONS = {
     S.settings.balance = null;
     S.settings.lowBalance = Number($('#st-low').value)||0;
     const bw = Number($('#st-w').value)||0, bh = Number($('#st-h').value)||0, ba = Number($('#st-age').value)||0;
-    if(bw && bh && ba) S.settings.body = {w:bw, h:bh, age:ba, sex:(($('#st-sex .on')||{dataset:{v:'m'}}).dataset.v), act:Number($('#st-act').value)||1.55};
+    if(bw && bh && ba) S.settings.body = {w:bw, h:bh, age:ba, sex:(($('#st-sex .on')||{dataset:{v:'m'}}).dataset.v)};
     else S.settings.body = null;
     const th = ($('#st-theme .on')||{dataset:{v:'system'}}).dataset.v;
     S.settings.theme = th;
