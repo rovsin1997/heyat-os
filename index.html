@@ -1193,7 +1193,7 @@ function taskRow(t, dateStr){
         ((t.carried||0)>0?'<span style="color:var(--red)">keçirilib ×'+t.carried+'</span>':'')+
       '</div>'+
     '</div>'+
-    '<div class="xp-tag num">'+taskXP(t)+' XP</div>'+
+    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><div class="xp-tag num">'+taskXP(t)+' XP</div><span class="open" data-act="openTask" data-id="'+t.id+'">✎</span></div>'+
   '</div>';
 }
 function habitRowMini(h, dateStr){
@@ -1685,7 +1685,23 @@ function vStats(){
       '<div class="note-sm">Ay üzrə: xərc '+fmtMoney(monthSpend)+(monthInc?' · gəlir '+fmtMoney(monthInc):'')+'</div>':'')+
   '</div>';
   html += '<div class="card"><h3>🚬 Siqaret — son 14 gün</h3>'+svgLine(cigVals, labels, {color:'var(--red)'})+'</div>';
-  html += '<div class="card"><h3>😴 Yuxu (saat) — son 14 gün</h3>'+svgBars(sleepVals, labels, {color:'var(--blue)', fmt:v=>v||''})+'</div>';
+  let slpH=0, slpN=0, bedM=0, wakeM=0, good7=0;
+  for(let i=0;i<30;i++){
+    const d = addDays(todayStr(),-i);
+    const dayS = getDay(d);
+    if(!dayS || !dayS.sleep || !dayS.sleep.bed || !dayS.sleep.wake) continue;
+    const sh = sleepHours(dayS); if(!sh) continue;
+    slpH += sh; slpN++;
+    if(sh >= 7) good7++;
+    const [bh,bm] = dayS.sleep.bed.split(':').map(Number);
+    let bmin = bh*60+bm; if(bmin < 12*60) bmin += 24*60;
+    bedM += bmin;
+    const [wh,wm] = dayS.sleep.wake.split(':').map(Number);
+    wakeM += wh*60+wm;
+  }
+  const fmtHM = m => { m = Math.round(m)%(24*60); return pad(Math.floor(m/60))+':'+pad(m%60); };
+  html += '<div class="card"><h3>😴 Yuxu (saat) — son 14 gün</h3>'+svgBars(sleepVals, labels, {color:'var(--blue)', fmt:v=>v||''})+
+    (slpN?'<div class="note-sm" style="margin-top:8px">Son 30 gün ('+slpN+' qeyd): orta <b>'+r1(slpH/slpN)+' saat</b> · orta yatma <b>'+fmtHM(bedM/slpN)+'</b> · orta oyanma <b>'+fmtHM(wakeM/slpN)+'</b> · 7+ saatlıq günlər: <b>'+Math.round(good7/slpN*100)+'%</b>'+(slpH/slpN<7?' — az yatırsan, bərpa zəifdir 😴':' — rejim yaxşıdır 👏')+'</div>':'<div class="note-sm">Yuxu qeydi az — jurnalda yatma/oyanma saatlarını yaz.</div>')+'</div>';
   const kcalVals = days14.map(d=>{const day=getDay(d); return day?Math.round((day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0)):0;});
   html += '<div class="card"><h3>🍽️ Kalori — son 14 gün</h3>'+svgBars(kcalVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
   html += '<div class="card"><h3>🎓 Dərs (saat) — son 14 gün</h3>'+svgBars(studyVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
