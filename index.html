@@ -1466,9 +1466,9 @@ function vJournal(){
   html += '<div class="card"><h3>🏋️ İdman '+(day.workout?'<span class="r">✓ '+fmtMin(day.workout.dur)+'</span>':'')+'</h3>';
   if(day.workout){
     html += (day.workout.ex||[]).map((ex,xi) =>
-      '<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:13.5px;flex:1">'+esc(ex.name)+'</b>'+(isPR(ex)?'<span class="pr-flag">🏅 PR</span>':'')+'<button class="fx" data-act="delEx" data-i="'+xi+'">✕</button></div>'+
-      '<div style="font-size:12.5px;color:var(--muted);margin-top:3px">'+(ex.sets||[]).map(s=>s.r+'×'+(s.w||0)+'kq').join('  ·  ')+'</div></div>').join('');
-    html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExercise">+ Hərəkət</button><button class="btn danger sm" data-act="delWorkout">Sil</button></div>';
+      '<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:13.5px;flex:1" data-act="editEx" data-i="'+xi+'">'+esc(ex.name)+' <span style="color:var(--faint);font-weight:400;font-size:11px">✎</span></b>'+(isPR(ex)?'<span class="pr-flag">🏅 PR</span>':'')+'<button class="fx" data-act="delEx" data-i="'+xi+'">✕</button></div>'+
+      '<div style="font-size:12.5px;color:var(--muted);margin-top:3px" data-act="editEx" data-i="'+xi+'">'+(ex.sets||[]).map(s=>s.r+'×'+(s.w||0)+'kq').join('  ·  ')+'</div></div>').join('');
+    html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExercise">+ Hərəkət</button><button class="btn ghost sm" data-act="editWorkoutDur">⏱</button><button class="btn danger sm" data-act="delWorkout">Sil</button></div>';
   } else {
     html += '<div class="empty">Bu gün məşq qeydi yoxdur</div><button class="btn teal sm" style="width:100%" data-act="startWorkout">🏋️ Məşqi qeyd et</button>';
   }
@@ -1560,14 +1560,20 @@ function incomeForm(){
     '<label>Qeyd</label><input id="if-n" maxlength="80" placeholder="Maaş, satış...">';
   openModal('Gəlir əlavə et', body, '<button class="btn teal" data-act="saveIncome">Əlavə et</button>');
 }
-function exerciseForm(){
-  const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" list="exnames" placeholder="Məs: Bench press">'+
+function exerciseForm(exIndex){
+  const dayE = getDay(journalDate) || {};
+  const exE = (exIndex!=null && dayE.workout && dayE.workout.ex[exIndex]) ? dayE.workout.ex[exIndex] : null;
+  const setRow = s => '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric" value="'+(s?s.r:'')+'"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal" value="'+(s?(s.w||''):'')+'"></div>';
+  const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" list="exnames" value="'+esc(exE?exE.name:'')+'" placeholder="Məs: Bench press">'+
     '<datalist id="exnames">'+allExNames().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
     '<div id="xf-last" class="note-sm"></div>'+
     '<label>Setlər</label><div id="xf-sets">'+
-    '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal"></div></div>'+
-    '<button class="btn ghost sm" style="margin-top:8px" data-act="addSetRow">+ Set</button>';
-  openModal('Hərəkət əlavə et', body, '<button class="btn teal" data-act="saveExercise">Əlavə et</button>');
+    (exE && exE.sets && exE.sets.length ? exE.sets.map(setRow).join('') : setRow(null))+'</div>'+
+    '<button class="btn ghost sm" style="margin-top:8px" data-act="addSetRow">+ Set</button>'+
+    (exE?'':'<div class="note-sm" style="margin-top:6px">Sıfır və ya boş təkrarlı setlər nəzərə alınmır.</div>');
+  openModal(exE?'Hərəkəti redaktə et':'Hərəkət əlavə et', body,
+    (exE?'<button class="btn danger sm" data-act="delExModal" data-i="'+exIndex+'">Sil</button>':'')+
+    '<button class="btn teal" data-act="saveExercise"'+(exE?' data-i="'+exIndex+'"':'')+'>'+(exE?'Yadda saxla':'Əlavə et')+'</button>');
 }
 function workoutStartForm(){
   const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wf-dur" min="0" value="60" inputmode="numeric">'+
@@ -1921,7 +1927,7 @@ const ACTIONS = {
     div.innerHTML = '<input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="number" min="0" step="0.5" placeholder="kq" class="xf-w" inputmode="decimal">';
     w.appendChild(div);
   },
-  saveExercise(){
+  saveExercise(el){
     const name = $('#xf-name').value.trim();
     if(!name){ toast('Hərəkətin adını yaz', false); return; }
     const sets = [];
@@ -1934,6 +1940,14 @@ const ACTIONS = {
     const day = getDay(journalDate, true);
     if(!day.workout) day.workout = {dur:60, ex:[]};
     const ex = {name, sets};
+    const idx = (el && el.dataset.i !== undefined) ? Number(el.dataset.i) : null;
+    if(idx != null && day.workout && day.workout.ex[idx]){
+      day.workout.ex[idx] = ex;
+      touch(dayKey(journalDate));
+      toast('Hərəkət yeniləndi ✓', true);
+      closeModal(); render();
+      return;
+    }
     const last = lastExInfo(name, journalDate);
     day.workout.ex.push(ex);
     touch(dayKey(journalDate));
@@ -2093,6 +2107,22 @@ const ACTIONS = {
     toast('🇬🇧 Qeyd edildi: '+(day.eng.min||0)+' dəq · '+(day.eng.words||0)+' söz', true);
   },
   quickFood(){ closeModal(); route='journal'; journalDate=todayStr(); render(); foodForm(); },
+  editEx(el){ exerciseForm(Number(el.dataset.i)); },
+  delExModal(el){
+    const day = getDay(journalDate, true);
+    if(day.workout) day.workout.ex.splice(Number(el.dataset.i),1);
+    touch(dayKey(journalDate)); closeModal(); render();
+  },
+  editWorkoutDur(){
+    const day = getDay(journalDate, true);
+    const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wd-dur" min="0" value="'+((day.workout&&day.workout.dur)||60)+'" inputmode="numeric">';
+    openModal('⏱ Müddəti dəyiş', body, '<button class="btn" data-act="saveWorkoutDur">Yadda saxla</button>');
+  },
+  saveWorkoutDur(){
+    const day = getDay(journalDate, true);
+    if(day.workout){ day.workout.dur = Number($('#wd-dur').value)||0; touch(dayKey(journalDate)); }
+    closeModal(); render();
+  },
   dlIcs(el){
     const t = S.tasks.items.find(x=>x.id===el.dataset.id);
     if(!t || !t.rem){ closeModal(); return; }
