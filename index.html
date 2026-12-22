@@ -1328,7 +1328,42 @@ function vTasks(){
   html += '</div>';
   html += '<button class="btn" data-act="newTask">+ Yeni tapşırıq</button>';
   html += '<button class="btn ghost" style="margin-top:9px" data-act="goPlan">📋 Sabahın planı</button>';
+  const futCount = S.tasks.items.filter(t=>t.repeat==='none' && !t.done && t.date > todayStr()).length;
+  html += '<button class="btn ghost" style="margin-top:9px" data-act="openUpcoming">🔭 Gələcək tapşırıqlar'+(futCount?' ('+futCount+')':'')+'</button>';
   return html;
+}
+function openUpcoming(){
+  const today = todayStr();
+  const future = S.tasks.items
+    .filter(t=>t.repeat==='none' && !t.done && t.date > today)
+    .sort((a,b)=> a.date<b.date?-1:(a.date>b.date?1:((a.time||'99')<(b.time||'99')?-1:1)));
+  const recurring = S.tasks.items.filter(t=>t.repeat!=='none' && (!t.endDate || t.endDate>=today));
+  let body = '';
+  if(future.length){
+    let cur = '';
+    for(const t of future){
+      if(t.date !== cur){
+        cur = t.date;
+        const dd = dayDiff(today, t.date);
+        body += '<div class="section-t" style="margin:14px 0 4px">'+fmtDate(t.date)+' <span style="color:var(--gold)">· '+(dd===1?'sabah':dd+' gün sonra')+'</span></div>';
+      }
+      const c = catOf(t.cat);
+      body += '<div class="trow"><div class="tmain" data-act="openTask" data-id="'+t.id+'"><div class="tn">'+(t.top3?'⭐ ':'')+esc(t.name)+'</div><div class="tmeta">'+
+        (t.time?'<span class="chip">🕐 '+esc(t.time)+'</span>':'')+
+        '<span class="chip">'+c.i+' '+c.n+'</span>'+
+        '<span class="chip p'+(t.prio||2)+'">'+prioName(t.prio)+'</span>'+
+        (t.rem&&!t.rem.fired?'<span class="chip">⏰ '+esc(t.rem.date===t.date?t.rem.time:t.rem.date+' '+t.rem.time)+'</span>':'')+
+        '</div></div><span class="open" data-act="openTask" data-id="'+t.id+'">✎</span></div>';
+    }
+  } else body += '<div class="empty">Gələcəyə planlanmış birdəfəlik tapşırıq yoxdur.<br>Təqvimdən (📅) istənilən günə tapşırıq qoya bilərsən.</div>';
+  if(recurring.length){
+    body += '<div class="section-t" style="margin:18px 0 4px">↻ Təkrarlanan tapşırıqlar</div>';
+    body += recurring.map(t=>{
+      const sched = t.repeat==='daily' ? 'hər gün' : (t.repeat==='monthly' ? 'hər ayın '+parseD(t.date||today).getDate()+'-i' : (t.days||[]).map(w=>WD[w]).join(', '));
+      return '<div class="trow"><div class="tmain" data-act="openTask" data-id="'+t.id+'"><div class="tn">'+esc(t.name)+'</div><div class="tmeta"><span class="chip">↻ '+esc(sched)+'</span>'+(t.time?'<span class="chip">🕐 '+esc(t.time)+'</span>':'')+'</div></div><span class="open" data-act="openTask" data-id="'+t.id+'">✎</span></div>';
+    }).join('');
+  }
+  openModalRaw('🔭 Gələcək tapşırıqlar', body, '<button class="btn" data-act="newTask">+ Yeni tapşırıq</button>');
 }
 let jcalMonth = todayStr().slice(0,7);
 let jcalSel = null;
@@ -2244,6 +2279,7 @@ const ACTIONS = {
     touch(dayKey(journalDate)); render();
   },
   openCal(){ calMonth = (route==='tasks'?taskDate:todayStr()).slice(0,7); route='cal'; render(); },
+  openUpcoming(){ openUpcoming(); },
   openJCal(){ jcalMonth = journalDate.slice(0,7); jcalSel = journalDate; ensureMonth(jcalMonth); openJCal(); },
   jcalPrev(){ const [y,m]=jcalMonth.split('-').map(Number); const d=new Date(y,m-2,1); jcalMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); jcalSel=null; ensureMonth(jcalMonth).then(()=>{ if($('#modal-root').classList.contains('open')) openJCal(); }); openJCal(); },
   jcalNext(){ const [y,m]=jcalMonth.split('-').map(Number); const d=new Date(y,m,1); jcalMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); jcalSel=null; ensureMonth(jcalMonth).then(()=>{ if($('#modal-root').classList.contains('open')) openJCal(); }); openJCal(); },
