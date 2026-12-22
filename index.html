@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '16';
+const APP_VER = '17';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -379,13 +379,15 @@ const CATS = [
 const catOf = id => CATS.find(c => c.id===id) || CATS[6];
 const EXP_CATS = ['Yemək','Nəqliyyat','Əyləncə','Geyim','Kommunal','Sağlamlıq','Siqaret','Texnika','Hədiyyə','Digər'];
 function expCats(){ return (S.settings.expCats && S.settings.expCats.length) ? S.settings.expCats : EXP_CATS.slice(); }
+const INC_CATS = ['Maaş','Bonus','Satış','Freelance','Borc qaytarıldı','Hədiyyə','Digər'];
+function incCats(){ return (S.settings.incCats && S.settings.incCats.length) ? S.settings.incCats : INC_CATS.slice(); }
 const MOODS = ['😞','😕','😐','🙂','😄'];
 
 /* ---------- default state ---------- */
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -1072,9 +1074,17 @@ function openFinStats(){
   const bal = hasFinance() ? computedBalance() : null;
   const days = (S.logs[ym]&&S.logs[ym].days)||{};
   const catT = {}; const allExp = [];
+  const incT = {};
   for(const d of Object.keys(days)){
     for(const e of (days[d].exp||[])){ const c = e.c||'Digər'; catT[c]=(catT[c]||0)+(Number(e.a)||0); allExp.push({d, a:Number(e.a)||0, c, n:e.n||''}); }
+    for(const e of (days[d].inc||[])){ const c = e.c || (e.n && e.n.length<=14 ? e.n : 'Digər'); incT[c]=(incT[c]||0)+(Number(e.a)||0); }
   }
+  const incCatsS = Object.entries(incT).sort((a,b)=>b[1]-a[1]);
+  const incSlices = [];
+  incCatsS.slice(0,5).forEach((c,i)=>incSlices.push({l:c[0], v:c[1], ci:i+1}));
+  const incRest = incCatsS.slice(5).reduce((s,c)=>s+c[1],0);
+  if(incRest>0) incSlices.push({l:'Digər (qalan)', v:incRest, ci:6});
+  const totalInc = incSlices.reduce((s,x)=>s+x.v,0);
   const cats = Object.entries(catT).sort((a,b)=>b[1]-a[1]);
   const slices = [];
   cats.slice(0,5).forEach((c,i)=>slices.push({l:c[0], v:c[1], ci:i+1}));
@@ -1125,6 +1135,11 @@ function openFinStats(){
     body += '<div class="fs-sec">Xərclər hara gedir — '+MONTHS[parseD(today).getMonth()]+'</div>'+
       '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+donutSVG(slices, fmtMoney(totalExp), 'cəmi xərc')+
       '<div style="flex:1;min-width:150px">'+slices.map(x=>'<div class="leg"><i style="background:var(--c'+x.ci+')"></i><span>'+esc(x.l)+'</span><span class="lv">'+fmtMoney(x.v)+'</span><span class="lp">'+Math.round(x.v/totalExp*100)+'%</span></div>').join('')+'</div></div>';
+  }
+  if(incSlices.length){
+    body += '<div class="fs-sec">Gəlir haradan gəlir — '+MONTHS[parseD(today).getMonth()]+'</div>'+
+      '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+donutSVG(incSlices, fmtMoney(totalInc), 'cəmi gəlir')+
+      '<div style="flex:1;min-width:150px">'+incSlices.map(x=>'<div class="leg"><i style="background:var(--c'+x.ci+')"></i><span>'+esc(x.l)+'</span><span class="lv">'+fmtMoney(x.v)+'</span><span class="lp">'+Math.round(x.v/totalInc*100)+'%</span></div>').join('')+'</div></div>';
   }
   body += '<div class="fs-sec">Gəlir və xərc — son 6 ay</div>'+
     '<div style="display:flex;gap:16px;margin-bottom:4px"><span class="leg" style="padding:0"><i style="background:var(--teal)"></i>Gəlir</span><span class="leg" style="padding:0"><i style="background:var(--red)"></i>Xərc</span></div>'+
@@ -1875,7 +1890,8 @@ function expenseForm(){
 }
 function incomeForm(){
   const body = '<label>Məbləğ *</label><input type="number" id="if-a" min="0" step="0.01" inputmode="decimal" placeholder="0.00">'+
-    '<label>Qeyd</label><input id="if-n" maxlength="80" placeholder="Maaş, satış...">';
+    '<label>Kateqoriya</label><select id="if-c">'+incCats().map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
+    '<label>Qeyd</label><input id="if-n" maxlength="80" placeholder="istəyə bağlı">';
   openModal('Gəlir əlavə et', body, '<button class="btn teal" data-act="saveIncome">Əlavə et</button>');
 }
 function exerciseForm(exIndex){
@@ -2126,6 +2142,9 @@ function openSettings(){
     '<div class="section-t">Xərc kateqoriyaları</div>'+
     expCats().map((c,i)=>'<div class="setrow"><span style="flex:1">'+esc(c)+'</span><button class="fx" data-act="delExpCat" data-i="'+i+'">✕</button></div>').join('')+
     '<div class="row2" style="margin-top:6px"><input id="st-ecname" maxlength="20" placeholder="Yeni kateqoriya"><button class="btn ghost sm" data-act="addExpCat">+ Əlavə et</button></div>'+
+    '<div class="section-t">Gəlir kateqoriyaları</div>'+
+    incCats().map((c,i)=>'<div class="setrow"><span style="flex:1">'+esc(c)+'</span><button class="fx" data-act="delIncCat" data-i="'+i+'">✕</button></div>').join('')+
+    '<div class="row2" style="margin-top:6px"><input id="st-icname" maxlength="20" placeholder="Yeni kateqoriya"><button class="btn ghost sm" data-act="addIncCat">+ Əlavə et</button></div>'+
     '<div class="section-t">Xüsusi göstəricilər</div>'+
     ((st.customMetrics||[]).length?(st.customMetrics||[]).map((m,i)=>'<div class="setrow"><span style="flex:1">◆ '+esc(m.name)+' ('+esc(m.unit||'ədəd')+')</span><button class="fx" data-act="delMetric" data-i="'+i+'">✕</button></div>').join(''):'<div class="empty" style="padding:6px">Yoxdur</div>')+
     '<div class="row2" style="margin-top:6px"><input id="st-mname" maxlength="30" placeholder="Ad (məs: Meditasiya)"><input id="st-munit" maxlength="10" placeholder="vahid (dəq)"></div>'+
@@ -2228,7 +2247,7 @@ const ACTIONS = {
     const a = Number($('#if-a').value);
     if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
     const day = getDay(journalDate, true);
-    day.inc.push({id:uid(), a, n:$('#if-n').value.trim(), t:Date.now()});
+    day.inc.push({id:uid(), a, c:$('#if-c').value, n:$('#if-n').value.trim(), t:Date.now()});
     adjustBalance(a);
     journalXP(journalDate,'inc');
     touch(dayKey(journalDate)); closeModal(); render();
@@ -2559,6 +2578,18 @@ const ACTIONS = {
     S.settings.finChoice = {mode:'wait', at:todayStr()};
     touch('settings'); closeModal(); render();
     toast('🕒 Oldu — xəbərdarlıq 2 həftə susdurulur', false);
+  },
+  addIncCat(){
+    const n = $('#st-icname').value.trim();
+    if(!n){ toast('Ad daxil et', false); return; }
+    S.settings.incCats = incCats();
+    if(!S.settings.incCats.includes(n)) S.settings.incCats.push(n);
+    touch('settings'); openSettings();
+  },
+  delIncCat(el){
+    S.settings.incCats = incCats();
+    S.settings.incCats.splice(Number(el.dataset.i),1);
+    touch('settings'); openSettings();
   },
   exportData, importData,
   doImport(){
