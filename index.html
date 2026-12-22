@@ -288,6 +288,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 .cal-cell .cdot{width:5px;height:5px;border-radius:99px;background:var(--gold)}
 .cal-cell .cdot.ok{background:var(--teal)}
 .cal-cell .cdot.miss{background:var(--red)}
+.cal-cell.sel{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal);background:var(--teal-soft)}
 
 /* toggle */
 .tgl{width:46px;height:28px;border-radius:99px;background:var(--chip);position:relative;transition:background .2s;flex:none;border:1px solid var(--line)}
@@ -1232,6 +1233,67 @@ function vTasks(){
   html += '<button class="btn ghost" style="margin-top:9px" data-act="goPlan">📋 Sabahın planı</button>';
   return html;
 }
+let jcalMonth = todayStr().slice(0,7);
+let jcalSel = null;
+function openJCal(){
+  const [y,m] = jcalMonth.split('-').map(Number);
+  const dim = new Date(y, m, 0).getDate();
+  const off = (new Date(y, m-1, 1).getDay()+6)%7;
+  const today = todayStr();
+  let cells = '';
+  for(let i=0;i<off;i++) cells += '<div class="cal-cell out"></div>';
+  for(let dd=1; dd<=dim; dd++){
+    const dstr = jcalMonth+'-'+pad(dd);
+    const dayC = getDay(dstr);
+    let marks = '';
+    if(dayC){
+      const spendC = (dayC.exp||[]).reduce((s,e)=>s+(Number(e.a)||0),0);
+      if(spendC>0) marks += '<div class="cdot"></div>';
+      if(dayC.workout) marks += '<div class="cdot ok"></div>';
+      if(dayC.cigs>0) marks += '<div class="cdot miss"></div>';
+    }
+    const future = dstr > today;
+    cells += '<div class="cal-cell'+(dstr===today?' today':'')+(jcalSel===dstr?' sel':'')+(future?' out':'')+'"'+(future?'':' data-act="jcalDay" data-date="'+dstr+'"')+'><span class="cnum">'+dd+'</span><div class="cdots">'+marks+'</div></div>';
+  }
+  let info;
+  if(jcalSel){
+    const d = jcalSel;
+    const dayI = getDay(d)||{};
+    const h = S.profile.xpHistory[d]||{e:0,l:0};
+    const tasksI = tasksForDate(d);
+    const doneI = tasksI.filter(t=>isTaskDone(t,d)).length;
+    const spendI = (dayI.exp||[]).reduce((s,e)=>s+(Number(e.a)||0),0);
+    const shI = sleepHours(dayI);
+    const kcalI = (dayI.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0);
+    const parts = [];
+    if(tasksI.length) parts.push('☑️ '+doneI+'/'+tasksI.length+' tapşırıq');
+    if(h.e||h.l) parts.push('⭐ +'+h.e+(h.l?' / −'+h.l:'')+' XP');
+    if(spendI) parts.push('💸 '+fmtMoney(spendI));
+    if(dayI.workout) parts.push('🏋️ '+fmtMin(dayI.workout.dur));
+    if(dayI.cigs!=null) parts.push('🚬 '+dayI.cigs);
+    if(shI) parts.push('😴 '+shI+' s');
+    if(dayI.water) parts.push('💧 '+dayI.water+' ml');
+    if(kcalI) parts.push('🍽️ '+Math.round(kcalI)+' kkal');
+    if(dayI.eng&&(dayI.eng.min||dayI.eng.words)) parts.push('🇬🇧 '+(dayI.eng.min||0)+' dəq');
+    if(dayI.pages) parts.push('📖 '+dayI.pages+' səh');
+    if(dayI.mood) parts.push(MOODS[dayI.mood-1]+' əhval');
+    info = '<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px;background:var(--surface2)">'+
+      '<div style="font-weight:600;margin-bottom:8px">'+fmtDate(d)+'</div>'+
+      (parts.length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+parts.map(p=>'<span class="chip" style="font-size:12px;padding:5px 10px">'+p+'</span>').join('')+'</div>':'<div class="empty" style="padding:4px">Bu gündə qeyd yoxdur</div>')+
+      (dayI.note?'<div class="note-sm" style="margin-top:8px">✍️ '+esc(dayI.note)+'</div>':'')+
+      '<button class="btn sm" style="width:100%;margin-top:10px" data-act="jcalGo" data-date="'+d+'">📖 Bu günün jurnalını aç</button></div>';
+  } else {
+    info = '<div class="note-sm" style="margin-top:10px;text-align:center">Günə toxun — xülasəsi burada çıxacaq</div>';
+  }
+  const body = '<div class="daynav" style="margin:2px 0 10px">'+
+    '<button class="iconbtn" data-act="jcalPrev">‹</button>'+
+    '<div class="dn-t">'+MONTHS[m-1]+' '+y+'</div>'+
+    '<button class="iconbtn" data-act="jcalNext">›</button></div>'+
+    '<div class="cal-grid">'+[1,2,3,4,5,6,0].map(w=>'<div class="cal-wd">'+WD[w]+'</div>').join('')+cells+'</div>'+
+    '<div class="note-sm" style="margin-top:8px">🟡 xərc · 🟢 məşq · 🔴 siqaret</div>'+
+    info;
+  openModalRaw('🗓 Jurnal təqvimi', body);
+}
 function vCal(){
   const [y,m] = calMonth.split('-').map(Number);
   const dim = new Date(y, m, 0).getDate();
@@ -1435,7 +1497,7 @@ function vJournal(){
   const sh = sleepHours(day);
   let html = '<div class="daynav">'+
     '<button class="iconbtn" data-act="jPrev">‹</button>'+
-    '<div class="dn-t">'+(isToday?'Bu gün':fmtShort(d))+'<span>'+fmtDate(d)+'</span></div>'+
+    '<div class="dn-t" data-act="openJCal">'+(isToday?'Bu gün':fmtShort(d))+' 🗓<span>'+fmtDate(d)+' · toxun — təqvim</span></div>'+
     '<button class="iconbtn" data-act="jNext" '+(isToday?'disabled style="opacity:.3"':'')+'>›</button>'+
     (isToday?'':'<button class="iconbtn" data-act="jToday">●</button>')+
   '</div>';
@@ -2079,6 +2141,11 @@ const ACTIONS = {
     touch(dayKey(journalDate)); render();
   },
   openCal(){ calMonth = (route==='tasks'?taskDate:todayStr()).slice(0,7); route='cal'; render(); },
+  openJCal(){ jcalMonth = journalDate.slice(0,7); jcalSel = journalDate; ensureMonth(jcalMonth); openJCal(); },
+  jcalPrev(){ const [y,m]=jcalMonth.split('-').map(Number); const d=new Date(y,m-2,1); jcalMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); jcalSel=null; ensureMonth(jcalMonth).then(()=>{ if($('#modal-root').classList.contains('open')) openJCal(); }); openJCal(); },
+  jcalNext(){ const [y,m]=jcalMonth.split('-').map(Number); const d=new Date(y,m,1); jcalMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); jcalSel=null; ensureMonth(jcalMonth).then(()=>{ if($('#modal-root').classList.contains('open')) openJCal(); }); openJCal(); },
+  jcalDay(el){ jcalSel = el.dataset.date; openJCal(); },
+  jcalGo(el){ journalDate = el.dataset.date; closeModal(); route='journal'; render(); },
   calPrev(){ const [y,m]=calMonth.split('-').map(Number); const d=new Date(y,m-2,1); calMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
   calNext(){ const [y,m]=calMonth.split('-').map(Number); const d=new Date(y,m,1); calMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
   calDay(el){ taskDate = el.dataset.date; route='tasks'; render(); },
