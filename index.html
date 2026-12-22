@@ -334,6 +334,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
+const APP_VER = '14';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -1988,7 +1989,7 @@ function openProfile(){
 function openSettings(){
   const st = S.settings;
   const body =
-    '<div class="setrow"><span style="flex:1"><span class="online-dot"></span>Lokal rejim — məlumatlar bu cihazda saxlanılır</span></div>'+
+    '<div class="setrow"><span style="flex:1"><span class="online-dot"></span>Lokal rejim — məlumatlar bu cihazda saxlanılır</span><span class="chip">v'+APP_VER+'</span></div>'+
     '<label>Valyuta</label><input id="st-cur" maxlength="4" value="'+esc(st.currency||'₼')+'">'+
     '<div class="row2"><div><label>Su hədəfi (ml)</label><input type="number" id="st-water" min="500" step="250" value="'+(st.waterGoal||2000)+'"></div>'+
     '<div><label>Siqaret limiti</label><input type="number" id="st-cig" min="0" value="'+(st.cigLimit!=null?st.cigLimit:10)+'"></div></div>'+
