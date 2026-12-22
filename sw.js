@@ -1,10 +1,10 @@
 // Həyat OS — offline keş (service worker)
-const CACHE = 'heyatos-v15';
+const CACHE = 'heyatos-v16';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png', './fonts.css',
   './fonts/rubik-400-latin-ext.woff2', './fonts/rubik-400-latin.woff2', './fonts/rubik-500-latin-ext.woff2', './fonts/rubik-500-latin.woff2', './fonts/rubik-600-latin-ext.woff2', './fonts/rubik-600-latin.woff2', './fonts/rubik-700-latin-ext.woff2', './fonts/rubik-700-latin.woff2', './fonts/unbounded-500-latin-ext.woff2', './fonts/unbounded-500-latin.woff2', './fonts/unbounded-700-latin-ext.woff2', './fonts/unbounded-700-latin.woff2'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'no-cache'})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   // app shell: network-first, cache fallback (so updates arrive, offline still works)
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(e.request).then(res => {
+      fetch(e.request, {cache: 'no-cache'}).then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copy));
         return res;
