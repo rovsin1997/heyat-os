@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '23';
+const APP_VER = '24';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -388,7 +388,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, dayReport:true, logNudges:true, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], burn:0, eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -1243,6 +1243,73 @@ function openFinStats(){
   }
   if(!allExp.length && !m.inc) body = '<div class="empty" style="padding:30px 0">Hələ maliyyə qeydi yoxdur.<br>Jurnalda xərc və gəlir yaz — bura dolacaq. 📊</div>';
   openModalRaw('💰 Maliyyə statistikası', body);
+}
+
+/* ---------- daily scheduler: nudges + evening report ---------- */
+function checkSchedules(){
+  const now = new Date();
+  const today = todayStr();
+  const hm = pad(now.getHours())+':'+pad(now.getMinutes());
+  const p = S.profile;
+  if(S.settings.logNudges !== false){
+    if(!p.nudges || p.nudges.d !== today){ p.nudges = {d:today, s:[]}; }
+    for(const slot of ['11:00','15:00','19:00']){
+      if(hm >= slot && !p.nudges.s.includes(slot)){
+        p.nudges.s.push(slot);
+        touch('profile');
+        if(timeDiffMin(slot, hm) <= 90){
+          toast('📝 Qeyd etməyi unutma: su, yemək, xərc, addım...', false);
+          sysNotify('📝 Həyat OS', 'Gününü qeyd etməyi unutma — jurnal səni gözləyir.');
+        }
+        break;
+      }
+    }
+  }
+  if(S.settings.dayReport !== false && hm >= '20:00' && p.lastDayReport !== today){
+    p.lastDayReport = today;
+    touch('profile');
+    sysNotify('🌙 Həyat OS', 'Axşam hesabatı hazırdır — gün necə gedir, bax.');
+    setTimeout(openDayReport, 900);
+  }
+}
+function openDayReport(){
+  const today = todayStr();
+  const day = getDay(today) || blankDay();
+  const comp = dayCompletion(today);
+  const lines = [];
+  let good = 0, bad = 0;
+  const line = (icon, txt) => lines.push('<div class="rep-line"><span class="ri">'+icon+'</span><div>'+txt+'</div></div>');
+  if(comp.total > 0){
+    const pct = Math.round(comp.pct*100);
+    if(pct >= 70) good++; else bad++;
+    line('☑️','Tapşırıq və vərdişlər: <b>'+comp.done+'/'+comp.total+'</b> ('+pct+'%) — '+(pct>=70?'yaxşı gedirsən 💪':(pct>=40?'gün bitməmiş çatdır!':'tərpən, gün bitir! 💩')));
+  }
+  const scr = day.screen||0, scrLim = S.settings.screenLimit||180;
+  if(scr > scrLim){ bad++; line('📱','Sosial şəbəkədə çox oturmusan: <b>'+fmtMin(scr)+'</b> (limit '+fmtMin(scrLim)+') — bəsdir!'); }
+  else if(scr > 0){ good++; line('📱','Sosial şəbəkə nəzarətdədir: '+fmtMin(scr)+' ✓'); }
+  const inn = Math.round((day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0));
+  const kGoal = S.settings.kcalGoal||2500;
+  if(inn === 0) line('🍽️','Heç yemək qeyd etməmisən — ya unutmusan, ya acsan 🤨');
+  else if(inn < kGoal*0.5){ bad++; line('🍽️','Az yemisən: <b>'+inn+'</b> / '+kGoal+' kkal — bədənə enerji lazımdır!'); }
+  else if(inn > kGoal){ bad++; line('🍽️','Çox yemisən: <b>'+inn+'</b> / '+kGoal+' kkal — axşamı yüngül saxla.'); }
+  else { good++; line('🍽️','Qidalanma qaydasındadır: '+inn+' / '+kGoal+' kkal ✓'); }
+  const wG = S.settings.waterGoal||2000;
+  if((day.water||0) >= wG){ good++; line('💧','Su hədəfi tamam ✓'); }
+  else if((day.water||0) < wG*0.5){ bad++; line('💧','Su az içmisən: <b>'+(day.water||0)+'</b> / '+wG+' ml — stəkanı götür!'); }
+  const sg = S.settings.stepsGoal||8000;
+  if((day.steps||0) >= sg){ good++; line('👣','Addım hədəfi vuruldu: '+(day.steps||0).toLocaleString('az')+' ✓'); }
+  else if((day.steps||0) > 0) line('👣','Addım: <b>'+(day.steps||0).toLocaleString('az')+'</b> / '+sg.toLocaleString('az')+' — gəzintiyə çıx.');
+  if(day.workout){ good++; line('🏋️','Məşq edilib: '+fmtMin(day.workout.dur)+' 🔥'); }
+  if(day.cigs != null){
+    if(day.cigs === 0){ good++; line('🚭','Bu gün siqaretsiz ✓ Davam!'); }
+    else if(day.cigs > (S.settings.cigLimit||10)){ bad++; line('🚬','Siqaret limiti keçilib: <b>'+day.cigs+'</b> — ciyərlərini düşün.'); }
+  }
+  const h = S.profile.xpHistory[today]||{e:0,l:0};
+  line('⭐','Bugünkü XP: <b>+'+h.e+'</b>'+(h.l?' / <span style="color:var(--red)">−'+h.l+'</span>':''));
+  const g = (bad===0 && good>=3) ? ['🏆','Gün əla gedir — belə davam!'] : (bad<=good ? ['👍','Pis deyil, amma boşluqlar var — gecəyə qədər düzəlt.'] : ['😤','Gün zəif gedir — hələ vaxt var, yığış!']);
+  openModalRaw('🌙 Gün necə gedir?',
+    '<div class="rep-grade"><div class="rg">'+g[0]+'</div><div class="rt">'+g[1]+'</div><div class="note-sm" style="margin-top:4px">'+fmtDate(today)+' · axşam hesabatı</div></div>'+lines.join(''),
+    '<button class="btn ghost sm" data-act="closeModal">Bağla</button><button class="btn" data-act="goPlanClose">📋 Sabahı planlaşdır</button>');
 }
 
 /* ---------- exercise history ---------- */
@@ -2281,6 +2348,8 @@ function openSettings(){
     (bmr()!=null?'<div class="note-sm">Bazal metabolizm (BMR): <b>'+bmr()+' kkal/gün</b> — enerji balansında avtomatik çıxılır. Məşq və digər aktivliyi özün "🔥 Yandırılan" sahəsinə yazırsan.</div>':'<div class="note-sm">Doldurub saxla → tətbiq BMR-ı hesablayıb arıqlama/kökəlmə analizini aparacaq.</div>')+
     '<div class="setrow" style="margin-top:12px"><span style="flex:1">🔔 Sistem bildirişləri</span><button type="button" class="tgl'+(st.notifEnabled?' on':'')+'" data-act="toggleNotif" aria-label="bildirişləri aç/bağla"><i></i></button></div>'+
     '<div class="note-sm">Tətbiq içi xatırlatmalar həmişə işləyir (tətbiq açıq olanda və açılan kimi). Sistem bildirişi icazəsi: '+(('Notification' in window)?(Notification.permission==='granted'?'verilib ✓':(Notification.permission==='denied'?'rədd edilib — iPhone Parametrlər → Bildirişlər-dən aç':'toggle açanda soruşulacaq')):'bu rejimdə dəstəklənmir')+'.<br><b>Zəmanətli xatırlatma:</b> tapşırığı xatırlatma ilə saxlayanda çıxan "📅 Təqvimə əlavə et" düyməsindən istifadə et — tətbiq bağlı olsa belə iPhone Təqvimi bildiriş verir.</div>'+
+    '<div class="setrow"><span style="flex:1">🌙 Axşam hesabatı (20:00-dan sonra)</span><button type="button" class="tgl'+(st.dayReport!==false?' on':'')+'" data-act="togDayReport"><i></i></button></div>'+
+    '<div class="setrow"><span style="flex:1">📝 Qeyd xatırlatmaları (11:00 / 15:00 / 19:00)</span><button type="button" class="tgl'+(st.logNudges!==false?' on':'')+'" data-act="togNudges"><i></i></button></div>'+
     '<label>Mövzu</label><div class="seg" id="st-theme">'+
       [['system','Sistem'],['light','Açıq'],['dark','Tünd']].map(x=>'<button type="button" data-v="'+x[0]+'" class="'+((st.theme||'system')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div class="section-t">Maliyyə</div>'+
@@ -2801,6 +2870,10 @@ const ACTIONS = {
     toast('📝 Qeyd olundu — nəzarət səndədir', true);
     setTimeout(tryShowViolation, 700);
   },
+  togDayReport(el){ S.settings.dayReport = S.settings.dayReport===false ? true : false; el.classList.toggle('on', S.settings.dayReport!==false); touch('settings'); },
+  togNudges(el){ S.settings.logNudges = S.settings.logNudges===false ? true : false; el.classList.toggle('on', S.settings.logNudges!==false); touch('settings'); },
+  goPlanClose(){ closeModal(); route='plan'; render(); },
+  openDayReport(){ openDayReport(); },
   exportData, importData,
   doImport(){
     try{
@@ -2932,7 +3005,8 @@ processPastDays();
 render();
 if(S.profile.pendingReview.length) setTimeout(openReview, 600);
 setTimeout(checkReminders, 1500);
-setInterval(checkReminders, 30000);
+setTimeout(checkSchedules, 4000);
+setInterval(()=>{ checkReminders(); checkSchedules(); }, 30000);
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
