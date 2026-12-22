@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '21';
+const APP_VER = '22';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -728,7 +728,7 @@ function processPastDays(){
       const sg = S.settings.stepsGoal||8000, sl = S.settings.screenLimit||180;
       const miss = [];
       if(yd.steps!=null && yd.steps>0 && yd.steps < sg) miss.push('👣 addım '+yd.steps+'/'+sg);
-      if((yd.screen||0) > sl) miss.push('📱 ekran '+fmtMin(yd.screen)+' (limit '+fmtMin(sl)+')');
+      if((yd.screen||0) > sl) miss.push('📱 sosial şəbəkə '+fmtMin(yd.screen)+' (limit '+fmtMin(sl)+')');
       if(miss.length){
         setTimeout(()=>{ toast('Dünənki hədəflər alınmadı: '+miss.join(' · '), false); }, 1200);
         sysNotify('🎯 Həyat OS', 'Dünən: '+miss.join(', ')+' — bu gün düzəlt!');
@@ -1286,7 +1286,6 @@ function buildReportHTML(startStr){
   if(w.kcalAvg!=null) line('🍽️','Qida: orta <b>'+w.kcalAvg+' kkal/gün</b> (hədəf '+(S.settings.kcalGoal||2500)+')');
   if(w.pages) line('📖','Oxu: <b>'+w.pages+'</b> səhifə');
   if(w.engMin||w.engWords) line('🇬🇧','İngilis dili: <b>'+w.engMin+' dəq</b> · <b>'+w.engWords+'</b> yeni söz — '+(w.engMin>=150?'möhkəm tempdir 👏':'az olub — gündə 30 dəq hədəf götür.'));
-  if(w.study) line('🎓','Dərs: <b>'+fmtMin(w.study)+'</b>');
   const avg = parts ? Math.round(score/parts) : 0;
   const g = avg>=85?['🏆','Əla həftə! Belə davam.']:avg>=65?['👍','Yaxşı həftədir, amma boşluqlar var.']:avg>=40?['😬','Ortadan aşağı — özünü yığışdır.']:['💩','Bu həftə ümumiyyətlə pox kimi olmusan. Gələn həftə təmiz vərəqdir — sübut elə.'];
   return '<div class="rep-grade"><div class="rg">'+g[0]+'</div><div class="rt">'+avg+'/100 — '+g[1]+'</div><div class="note-sm" style="margin-top:4px">'+fmtShort(startStr)+' – '+fmtShort(addDays(startStr,6))+'</div></div>'+lines.join('');
@@ -1407,7 +1406,7 @@ function vDash(){
   '</div>';
   html += '<div class="row3" style="margin-top:10px">'+
     tile('🇬🇧 İngilis', (engD.min||0)+' dəq', (engD.words||0)+' yeni söz', engD.min>=30?'good':'')+
-    tile('🎓 Dərs', fmtMin(day.study||0),'','')+
+    tile('📱 Sosial', fmtMin(day.screen||0), 'limit '+fmtMin(S.settings.screenLimit||180), (day.screen||0)>(S.settings.screenLimit||180)?'warn':'')+
     tile('👣 Addım', (day.steps||0).toLocaleString('az'), 'hədəf '+(S.settings.stepsGoal||8000).toLocaleString('az'), (day.steps||0)>=(S.settings.stepsGoal||8000)?'good':'')+
   '</div>';
 
@@ -1904,9 +1903,9 @@ function vJournal(){
   const scrLim = S.settings.screenLimit||180;
   const scrV = day.screen||0;
   const scrOver = scrV > scrLim;
-  html += '<div class="card"><h3>📱 Ekran vaxtı <span class="r" style="color:'+(scrOver?'var(--red)':'var(--muted)')+'">'+fmtMin(scrV)+' / '+fmtMin(scrLim)+'</span></h3>'+
+  html += '<div class="card"><h3>📱 Sosial şəbəkə <span class="r" style="color:'+(scrOver?'var(--red)':'var(--muted)')+'">'+fmtMin(scrV)+' / '+fmtMin(scrLim)+'</span></h3>'+
     '<div class="hbar" style="height:8px"><i style="width:'+clamp(scrV/scrLim*100,0,100)+'%;background:'+(scrOver?'var(--red)':'var(--blue)')+'"></i></div>'+
-    '<div class="jfield" style="border:none"><div class="jl">Bu gün ekranda</div><input type="number" min="0" inputmode="numeric" value="'+(day.screen||'')+'" placeholder="0" data-input="metric" data-key="screen"><div class="ju">dəq</div></div>'+
+    '<div class="jfield" style="border:none"><div class="jl">Bu gün sosial şəbəkədə</div><input type="number" min="0" inputmode="numeric" value="'+(day.screen||'')+'" placeholder="0" data-input="metric" data-key="screen"><div class="ju">dəq</div></div>'+
     (scrOver?'<div class="note-sm" style="color:var(--red)">⚠️ Limiti '+fmtMin(scrV-scrLim)+' keçmisən — telefonu yerə qoy!</div>':'<div class="note-sm">Limitə '+fmtMin(scrLim-scrV)+' qalıb</div>')+
   '</div>';
 
@@ -1914,7 +1913,6 @@ function vJournal(){
   html += '<div class="card"><h3>📊 Digər fəaliyyətlər</h3>'+
     jfield('📖 Oxunan səhifə','pages',day.pages,'səh')+
     jfield('⏱️ Oxu müddəti','readMin',day.readMin,'dəq')+
-    jfield('🎓 Dərs','study',day.study,'dəq')+
     (S.settings.customMetrics||[]).map(m => jfieldCustom(m, (day.custom||{})[m.id])).join('')+
   '</div>';
 
@@ -2063,7 +2061,6 @@ function vStats(){
   const spendVals = days14.map(d=>daySpend(d));
   const cigVals = days14.map(d=>{const day=getDay(d); return day&&day.cigs!=null?day.cigs:0;});
   const sleepVals = days14.map(d=>sleepHours(getDay(d)));
-  const studyVals = days14.map(d=>{const day=getDay(d); return day?Math.round((day.study||0)/6)/10:0;});
 
   // month category expenses
   const ym = todayStr().slice(0,7);
@@ -2137,8 +2134,6 @@ function vStats(){
   const avgNet = netN ? Math.round(netSum/netN) : null;
   html += '<div class="card"><h3>🍽️ Kalori — son 14 gün</h3>'+svgBars(kcalVals, labels, {color:'var(--teal)', fmt:v=>v||''})+
     (avgNet!=null ? '<div class="note-sm" style="margin-top:8px">Son 7 gün orta enerji balansı: <b>'+(avgNet>0?'+':'')+avgNet+' kkal/gün</b>'+(Math.abs(avgNet)>=100?' → bu templə ayda təxminən <b>'+Math.abs(Math.round(avgNet*30/7700*10)/10)+' kq '+(avgNet<0?'arıqlayırsan 📉':'kökəlirsən 📈')+'</b>':' → çəkin sabit qalır ⚖️')+'</div>' : '')+'</div>';
-  html += '<div class="card"><h3>🎓 Dərs (saat) — son 14 gün</h3>'+svgBars(studyVals, labels, {color:'var(--teal)', fmt:v=>v||''})+'</div>';
-
   // English progress
   const engVals = days14.map(d=>{const day=getDay(d); return (day&&day.eng)?(day.eng.min||0):0;});
   let engMinM=0, engWordsM=0;
@@ -2179,7 +2174,6 @@ function vStats(){
     cmpRow('Xərc', Math.round(cur.spend*100)/100, Math.round(prev.spend*100)/100, v=>v==null?'—':fmtMoney(v), true)+
     cmpRow('Siqaret (orta)', cur.cigAvg, prev.cigAvg, null, true)+
     cmpRow('Yuxu (orta saat)', cur.sleepAvg, prev.sleepAvg)+
-    cmpRow('Dərs (dəq)', cur.study, prev.study)+
   '</table></div>';
 
   html += '<button class="btn" style="margin-bottom:9px" data-act="openReport">📋 Həftəlik hesabat</button>';
@@ -2230,7 +2224,7 @@ function openSettings(){
     '<div class="row2"><div><label>Kalori hədəfi (kkal)</label><input type="number" id="st-kcal" min="800" step="50" value="'+(st.kcalGoal||2500)+'"></div>'+
     '<div><label>Həftəlik zal hədəfi</label><input type="number" id="st-gym" min="1" max="7" value="'+(st.gymTarget||4)+'"></div></div>'+
     '<div class="row2"><div><label>Addım hədəfi (minimum)</label><input type="number" id="st-steps" min="1000" step="500" value="'+(st.stepsGoal||8000)+'"></div>'+
-    '<div><label>Ekran limiti (dəq, maksimum)</label><input type="number" id="st-screen" min="15" step="15" value="'+(st.screenLimit||180)+'"></div></div>'+
+    '<div><label>Sosial şəbəkə limiti (dəq)</label><input type="number" id="st-screen" min="15" step="15" value="'+(st.screenLimit||180)+'"></div></div>'+
     '<div class="section-t">Bədən və metabolizm</div>'+
     '<div class="row3" style="gap:8px"><div><label>Çəki (kq)</label><input type="number" id="st-w" min="30" max="300" step="0.5" inputmode="decimal" value="'+((st.body&&st.body.w)||'')+'"></div>'+
     '<div><label>Boy (sm)</label><input type="number" id="st-h" min="100" max="230" inputmode="numeric" value="'+((st.body&&st.body.h)||'')+'"></div>'+
@@ -2808,7 +2802,7 @@ document.addEventListener('change', e => {
     if(key==='burn') setTimeout(verdictToast, 400);
     if(key==='screen'){
       const lim = S.settings.screenLimit||180;
-      if(v > lim && old <= lim){ toast('⚠️ Ekran limiti keçildi: '+fmtMin(v)+' / '+fmtMin(lim), false); sysNotify('📱 Həyat OS', 'Ekran vaxtı limiti keçildi: '+fmtMin(v)+'. Telefonu yerə qoy!'); }
+      if(v > lim && old <= lim){ toast('⚠️ Sosial şəbəkə limiti keçildi: '+fmtMin(v)+' / '+fmtMin(lim), false); sysNotify('📱 Həyat OS', 'Sosial şəbəkə limiti keçildi: '+fmtMin(v)+'. Telefonu yerə qoy!'); }
       setTimeout(render, 50);
     }
     if(key==='steps'){
