@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '26';
+const APP_VER = '27';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -800,6 +800,7 @@ function resolveReview(idx, action){
   }
   p.pendingReview.splice(idx,1);
   touch('profile');
+  renderHeader();
   if(p.pendingReview.length) openReview(); else { closeModal(); render(); }
 }
 
@@ -1877,7 +1878,7 @@ function openReview(){
     '<button class="btn danger sm" data-act="rvPen">Cəzanı qəbul et</button>'+
     '<button class="btn ghost sm" data-act="rvExcuse">Üzrlü say</button>'+
     (item.rep?'':'<button class="btn teal sm" data-act="rvCarry">Bu günə keçir</button>');
-  openModal('Buraxılmış tapşırıq', body, foot);
+  openModal('Buraxılmış tapşırıq · qalıb: '+p.pendingReview.length, body, foot);
 }
 
 /* ---------- HABITS VIEW ---------- */
