@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '25';
+const APP_VER = '26';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -1128,7 +1128,7 @@ function openPlanned(){
   const tot30 = plannedNext30Total();
   const short = balanceShort();
   let body = '<div class="note-sm" style="margin-bottom:10px">Qarşıdakı 30 gün: <b>'+fmtMoney(tot30)+'</b> planlı xərc'+
-    (hasFinance()?' · balans: <b>'+fmtMoney(computedBalance())+'</b>':'')+
+    (hasFinance()?' · balans: <b>'+fmtMoney(computedBalance())+'</b> · sərbəst: <b style="color:'+((computedBalance()-tot30)>0?'var(--teal)':'var(--red)')+'">'+fmtMoney(Math.max(Math.round((computedBalance()-tot30)*100)/100,0))+'</b>':'')+
     (short?'<br><span style="color:var(--red);font-weight:600">⚠️ '+fmtMoney(short.gap)+' çatışmır!</span>':'')+'</div>';
   if(items.length){
     body += items.map(x=>{
@@ -1271,12 +1271,21 @@ function openFinStats(){
     body += '<div class="fs-sec">Ayın ən böyük xərcləri</div>'+
       top.map((x,i)=>'<div class="frow"><span>'+(i===0?'🥇':i===1?'🥈':i===2?'🥉':'💸')+'</span><div style="min-width:0"><div>'+esc(x.c)+(x.n?' — '+esc(x.n):'')+'</div><div style="font-size:11px;color:var(--faint)">'+fmtShort(x.d)+'</div></div><span class="fa neg">'+fmtMoney(x.a)+'</span></div>').join('');
   }
-  if(plan30>0){
-    const cover = bal!=null ? clamp(bal/plan30*100, 0, 100) : 0;
-    body += '<div class="fs-sec">Qarşıdakı 30 günün planı</div>'+
-      '<div class="frow" style="border:none"><span>📅</span><div>Planlı xərclər</div><span class="fa neg">'+fmtMoney(plan30)+'</span></div>'+
-      (bal!=null?'<div class="hbar" style="height:8px"><i style="width:'+cover+'%;background:'+(cover>=100?'var(--teal)':'var(--red)')+'"></i></div>'+
-      '<div class="note-sm" style="margin-top:4px">Balans planın <b>'+Math.round(cover)+'%</b>-ni qarşılayır'+(cover<100?' — '+fmtMoney(Math.round((plan30-bal)*100)/100)+' çatışmır':' ✓')+'</div>':'');
+  if(bal!=null || plan30>0){
+    const freeS = bal!=null ? Math.round((bal - plan30)*100)/100 : null;
+    const cover = (bal!=null && plan30>0) ? clamp(bal/plan30*100, 0, 100) : 100;
+    body += '<div class="fs-sec">Qarşıdakı 30 gün — büdcə</div>';
+    if(plan30>0){
+      body += '<div class="frow" style="border:none"><span>📅</span><div>Planlı xərclər</div><span class="fa neg">'+fmtMoney(plan30)+'</span></div>'+
+        (bal!=null?'<div class="hbar" style="height:8px"><i style="width:'+cover+'%;background:'+(cover>=100?'var(--teal)':'var(--red)')+'"></i></div>'+
+        '<div class="note-sm" style="margin-top:4px">Balans planın <b>'+Math.round(cover)+'%</b>-ni qarşılayır'+(cover<100?' — '+fmtMoney(Math.round((plan30-bal)*100)/100)+' çatışmır':' ✓')+'</div>':'');
+    }
+    if(freeS != null){
+      body += '<div class="frow" style="border:none;margin-top:8px"><span>💵</span><div><b>Sərbəst xərcləyə bilərsən</b><div style="font-size:11px;color:var(--faint)">'+(plan30>0?'planlı xərclər çıxılandan sonra':'plan yoxdur — hamısı sərbəstdir')+'</div></div><span class="fa" style="color:'+(freeS>0?'var(--teal)':'var(--red)')+';font-size:16px">'+fmtMoney(Math.max(freeS,0))+'</span></div>';
+      body += freeS>0
+        ? '<div class="note-sm">Gündə orta <b>'+fmtMoney(Math.floor(freeS/30*100)/100)+'</b> xərcləsən, 30 gün planlara toxunmadan çıxarırsan.</div>'
+        : '<div class="note-sm" style="color:var(--red)">Planlı xərclər balansı üstələyir — sərbəst pul yoxdur. Qənaət vaxtıdır! 💪</div>';
+    }
   }
   if(!allExp.length && !m.inc) body = '<div class="empty" style="padding:30px 0">Hələ maliyyə qeydi yoxdur.<br>Jurnalda xərc və gəlir yaz — bura dolacaq. 📊</div>';
   openModalRaw('💰 Maliyyə statistikası', body);
@@ -1531,7 +1540,13 @@ function vDash(){
   const kcalT = (day.food||[]).reduce((s,x)=>s+(Number(x.k)||0),0);
   const protT = r1((day.food||[]).reduce((s,x)=>s+(Number(x.p)||0),0));
   html += '<div class="row3">'+
-    tile('💰 Balans', bal!=null?fmtMoney(bal):'—', bal!=null?'gəlir−xərc avto':'xərc/gəlir yaz — özü çıxır', bal!=null?(bal<=lowB?'warn':'good'):'')+
+    (function(){
+      if(bal==null) return tile('💰 Balans','—','xərc/gəlir yaz — özü çıxır','');
+      const planD = plannedNext30Total();
+      const freeD = Math.round((bal-planD)*100)/100;
+      const sub = planD>0 ? ('sərbəst: '+(freeD>0?fmtMoney(freeD):'0 '+(S.settings.currency||'₼'))) : 'gəlir−xərc avto';
+      return tile('💰 Balans', fmtMoney(bal), sub, (bal<=lowB || (planD>0&&freeD<=0))?'warn':'good');
+    })()+
     tile('💸 Xərc', spend>0?fmtMoney(spend):'0 '+S.settings.currency, '', spend>0?'':'good')+
     tile('🚬 Siqaret', day.cigs==null?'—':day.cigs, sfd>0?sfd+' gün təmiz':'', day.cigs>(S.settings.cigLimit||10)?'warn':(day.cigs===0?'good':''))+
   '</div>';
@@ -1962,7 +1977,15 @@ function vJournal(){
 
   // Finance
   html += '<div class="card"><h3>💰 Maliyyə <span class="r">'+(spend>0?('−'+fmtMoney(spend)):'')+(income>0?' +'+fmtMoney(income):'')+'</span></h3>';
-  if(hasFinance()){ const balJ = computedBalance(); html += '<div class="note-sm" style="margin:-4px 0 8px">Cari balans (avto): <b style="color:'+(balJ<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+fmtMoney(balJ)+'</b></div>'; }
+  if(hasFinance()){
+    const balJ = computedBalance();
+    html += '<div class="note-sm" style="margin:-4px 0 6px">Cari balans (avto): <b style="color:'+(balJ<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+fmtMoney(balJ)+'</b></div>';
+    const planJ = plannedNext30Total();
+    if(planJ > 0){
+      const freeJ = Math.round((balJ - planJ)*100)/100;
+      html += '<div class="note-sm" style="margin:0 0 8px">💵 Sərbəst (30 günlük plan çıxılıb): <b style="color:'+(freeJ>0?'var(--teal)':'var(--red)')+'">'+(freeJ>0?fmtMoney(freeJ):'0 '+(S.settings.currency||'₼'))+'</b>'+(freeJ>0?' · gündə ~'+fmtMoney(Math.floor(freeJ/30*100)/100):' — planlar balansı üstələyir!')+'</div>';
+    }
+  }
   const fitems = [].concat((day.exp||[]).map((e,i)=>({e,i,kind:'exp'})), (day.inc||[]).map((e,i)=>({e,i,kind:'inc'})));
   if(fitems.length){
     html += fitems.map(x =>
