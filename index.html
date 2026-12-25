@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '27';
+const APP_VER = '28';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -388,7 +388,7 @@ const MOODS = ['😞','😕','😐','🙂','😄'];
 function defProfile(){ return {xp:0, totalEarned:0, xpHistory:{}, achievements:{}, streak:{cur:0,best:0}, lastProcessedDay:'', pendingReview:[], penaltyLog:[], counters:{tasksDone:0,workouts:0,pages:0,habitTicks:0,waterDays:0,sleepLogs:0}, firstDay:todayStr(), updatedAt:0}; }
 function defTasks(){ return {items:[], updatedAt:0}; }
 function defHabits(){ return {items:[], updatedAt:0}; }
-function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, dayReport:true, logNudges:true, sleepSched:null, balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
+function defSettings(){ return {currency:'₼', waterGoal:2000, cigLimit:10, kcalGoal:2500, gymTarget:4, notifEnabled:false, expCats:null, incCats:null, foodPresets:[], body:null, stepsGoal:8000, screenLimit:180, spendLimit:100, dayReport:true, logNudges:true, sleepSched:null, budgets:[], balance:null, balOffset:null, lowBalance:50, plannedExp:[], finChoice:null, customMetrics:[], theme:'system', updatedAt:0}; }
 function blankDay(){ return {exp:[], inc:[], food:[], burn:0, eng:{min:0,words:0,note:''}, workout:null, cigs:null, sleep:null, water:0, pages:0, readMin:0, study:0, screen:0, steps:0, mood:0, energy:0, note:'', goals:'', custom:{}, xpLogged:{}}; }
 
 let S = { profile:defProfile(), tasks:defTasks(), habits:defHabits(), settings:defSettings(), logs:{} };
@@ -1095,6 +1095,54 @@ function adjustBalance(delta){
   }
 }
 
+/* ---------- monthly budgets (zərf sistemi) ---------- */
+function budgetSpent(cat, ym){
+  const days = (S.logs[ym]&&S.logs[ym].days)||{};
+  let s = 0;
+  for(const d of Object.keys(days)) for(const e of (days[d].exp||[])) if((e.c||'Digər')===cat) s += Number(e.a)||0;
+  return Math.round(s*100)/100;
+}
+function budgetBarsHTML(){
+  const ym = todayStr().slice(0,7);
+  const bs = S.settings.budgets||[];
+  return bs.map(b=>{
+    const sp = budgetSpent(b.cat, ym);
+    const rem = Math.round((b.a-sp)*100)/100;
+    const pct = clamp(sp/b.a*100, 0, 100);
+    const over = sp > b.a;
+    return '<div class="catbar"><div class="cl">'+esc(b.cat)+'</div><div class="ct"><i style="width:'+pct+'%;background:'+(over?'var(--red)':(pct>80?'var(--gold)':'var(--teal)'))+'"></i></div><div class="cv" style="color:'+(over?'var(--red)':'var(--muted)')+'">'+(over?fmtMoney(sp-b.a)+' artıq!':fmtMoney(rem)+' qalıb')+'</div></div>';
+  }).join('');
+}
+function openBudgets(){
+  const ym = todayStr().slice(0,7);
+  const bs = S.settings.budgets||[];
+  let body = '<div class="note-sm" style="margin-bottom:10px">Hər ay kateqoriyalara pul ayır — xərc yazdıqca qalıq avtomatik azalır. Yeni ayda sayğac sıfırdan başlayır.</div>';
+  if(bs.length){
+    body += bs.map((b,i)=>{
+      const sp = budgetSpent(b.cat, ym);
+      const rem = Math.round((b.a-sp)*100)/100;
+      const pct = clamp(sp/b.a*100, 0, 100);
+      const over = sp > b.a;
+      return '<div style="padding:10px 0;border-bottom:1px solid var(--line)">'+
+        '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:13.5px">'+esc(b.cat)+'</b>'+
+        '<span style="font-size:12.5px;font-variant-numeric:tabular-nums">'+fmtMoney(sp)+' / '+fmtMoney(b.a)+'</span>'+
+        '<button class="fx" data-act="editBudget" data-i="'+i+'">✎</button><button class="fx" data-act="delBudget" data-i="'+i+'">✕</button></div>'+
+        '<div class="hbar" style="margin-top:6px;height:7px"><i style="width:'+pct+'%;background:'+(over?'var(--red)':(pct>80?'var(--gold)':'var(--teal)'))+'"></i></div>'+
+        '<div class="note-sm" style="margin-top:3px;color:'+(over?'var(--red)':'var(--muted)')+'">'+(over?'⚠️ Büdcə '+fmtMoney(sp-b.a)+' aşılıb!':'Qalıb: <b>'+fmtMoney(rem)+'</b>')+'</div></div>';
+    }).join('');
+    const totA = bs.reduce((s,b)=>s+(Number(b.a)||0),0);
+    const totS = bs.reduce((s,b)=>s+budgetSpent(b.cat,ym),0);
+    body += '<div class="note-sm" style="margin-top:10px">Cəmi ayrılıb: <b>'+fmtMoney(totA)+'</b> · xərclənib: <b>'+fmtMoney(totS)+'</b> · qalıb: <b style="color:'+(totA-totS>0?'var(--teal)':'var(--red)')+'">'+fmtMoney(Math.max(Math.round((totA-totS)*100)/100,0))+'</b></div>';
+  } else body += '<div class="empty">Hələ büdcə ayrılmayıb.<br>Məs: Kommunal — 100 ₼, Yemək — 200 ₼</div>';
+  openModalRaw('🧾 Aylıq büdcələr', body, '<button class="btn" data-act="newBudget">+ Büdcə ayır</button>');
+}
+function budgetForm(i){
+  const b = (i!=null && i!=='') ? (S.settings.budgets||[])[Number(i)] : null;
+  const body = '<label>Kateqoriya</label><select id="bf-cat">'+expCats().map(c=>'<option'+(b&&b.cat===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>'+
+    '<label>Aylıq məbləğ *</label><input type="text" id="bf-a" inputmode="decimal" value="'+(b?b.a:'')+'" placeholder="100">';
+  openModal(b?'Büdcəni redaktə et':'Büdcə ayır', body, '<button class="btn" data-act="saveBudget" data-i="'+(i!=null?i:'')+'">Yadda saxla</button>');
+}
+
 /* ---------- planned expenses ---------- */
 function nextDueDate(p){
   const today = todayStr();
@@ -1262,6 +1310,9 @@ function openFinStats(){
       '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+donutSVG(incSlices, fmtMoney(totalInc), 'cəmi gəlir')+
       '<div style="flex:1;min-width:150px">'+incSlices.map(x=>'<div class="leg"><i style="background:var(--c'+x.ci+')"></i><span>'+esc(x.l)+'</span><span class="lv">'+fmtMoney(x.v)+'</span><span class="lp">'+Math.round(x.v/totalInc*100)+'%</span></div>').join('')+'</div></div>';
   }
+  if((S.settings.budgets||[]).length){
+    body += '<div class="fs-sec">🧾 Aylıq büdcələr — '+MONTHS[parseD(today).getMonth()]+'</div>'+budgetBarsHTML();
+  }
   body += '<div class="fs-sec">Gəlir və xərc — son 6 ay</div>'+
     '<div style="display:flex;gap:16px;margin-bottom:4px"><span class="leg" style="padding:0"><i style="background:var(--teal)"></i>Gəlir</span><span class="leg" style="padding:0"><i style="background:var(--red)"></i>Xərc</span></div>'+
     '<div class="chart-wrap">'+gb+'</div>';
@@ -1275,7 +1326,7 @@ function openFinStats(){
   if(bal!=null || plan30>0){
     const freeS = bal!=null ? Math.round((bal - plan30)*100)/100 : null;
     const cover = (bal!=null && plan30>0) ? clamp(bal/plan30*100, 0, 100) : 100;
-    body += '<div class="fs-sec">Qarşıdakı 30 gün — büdcə</div>';
+    body += '<div class="fs-sec">Qarşıdakı 30 gün — plan və sərbəst pul</div>';
     if(plan30>0){
       body += '<div class="frow" style="border:none"><span>📅</span><div>Planlı xərclər</div><span class="fa neg">'+fmtMoney(plan30)+'</span></div>'+
         (bal!=null?'<div class="hbar" style="height:8px"><i style="width:'+cover+'%;background:'+(cover>=100?'var(--teal)':'var(--red)')+'"></i></div>'+
@@ -1994,11 +2045,15 @@ function vJournal(){
       '<span class="fa '+(x.kind==='exp'?'neg':'pos')+'">'+(x.kind==='exp'?'−':'+')+fmtMoney(x.e.a)+'</span>'+
       '<button class="fx" data-act="delFin" data-kind="'+x.kind+'" data-i="'+x.i+'">✕</button></div>').join('');
   } else html += '<div class="empty">Qeyd yoxdur</div>';
+  if((S.settings.budgets||[]).length){
+    html += '<div class="section-t" style="margin:8px 2px 2px;font-size:11px">🧾 Aylıq büdcələr</div>'+budgetBarsHTML();
+  }
   const upcoming = plannedUpcoming().slice(0,2);
   if(upcoming.length){
     html += '<div class="note-sm" style="margin-top:8px">Növbəti planlı: '+upcoming.map(x=>esc(x.p.name)+' — '+fmtMoney(x.p.a)+' ('+(x.due<d?'<span style="color:var(--red)">gecikib</span>':fmtShort(x.due))+')').join(' · ')+'</div>';
   }
-  html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExpense">+ Xərc</button><button class="btn ghost sm" style="flex:1" data-act="addIncome">+ Gəlir</button><button class="btn ghost sm" data-act="openPlanned">📅 Plan</button><button class="btn ghost sm" data-act="openFinStats">📊</button></div></div>';
+  html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExpense">+ Xərc</button><button class="btn ghost sm" style="flex:1" data-act="addIncome">+ Gəlir</button></div>'+
+    '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" style="flex:1" data-act="openPlanned">📅 Plan</button><button class="btn ghost sm" style="flex:1" data-act="openBudgets">🧾 Büdcə</button><button class="btn ghost sm" data-act="openFinStats">📊</button></div></div>';
 
   // Nutrition
   const food = day.food||[];
@@ -2521,8 +2576,17 @@ const ACTIONS = {
   saveExpense(){
     const a = numv($('#ef-a').value);
     if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
+    const cat = $('#ef-c').value;
     const day = getDay(journalDate, true);
-    day.exp.push({id:uid(), a, c:$('#ef-c').value, n:$('#ef-n').value.trim(), t:Date.now()});
+    day.exp.push({id:uid(), a, c:cat, n:$('#ef-n').value.trim(), t:Date.now()});
+    const bgt = (S.settings.budgets||[]).find(b=>b.cat===cat);
+    if(bgt && journalDate.slice(0,7)===todayStr().slice(0,7)){
+      setTimeout(()=>{
+        const sp = budgetSpent(cat, todayStr().slice(0,7));
+        if(sp > bgt.a){ toast('⚠️ '+cat+' büdcəsi aşıldı: '+fmtMoney(sp)+' / '+fmtMoney(bgt.a)+' 💸', false); sysNotify('🧾 Həyat OS', cat+' büdcəsi bitdi: '+fmtMoney(sp)+' / '+fmtMoney(bgt.a)); }
+        else toast('🧾 '+cat+' büdcəsi: qalıb '+fmtMoney(Math.round((bgt.a-sp)*100)/100), true);
+      }, 600);
+    }
     adjustBalance(-a);
     journalXP(journalDate,'exp');
     touch(dayKey(journalDate)); closeModal(); render();
@@ -2950,6 +3014,28 @@ const ACTIONS = {
   togNudges(el){ S.settings.logNudges = S.settings.logNudges===false ? true : false; el.classList.toggle('on', S.settings.logNudges!==false); touch('settings'); },
   goPlanClose(){ closeModal(); route='plan'; render(); },
   openDayReport(){ openDayReport(); },
+  openBudgets(){ openBudgets(); },
+  newBudget(){ budgetForm(); },
+  editBudget(el){ budgetForm(el.dataset.i); },
+  delBudget(el){
+    S.settings.budgets.splice(Number(el.dataset.i), 1);
+    touch('settings'); openBudgets();
+  },
+  saveBudget(el){
+    const cat = $('#bf-cat').value;
+    const a = numv($('#bf-a').value);
+    if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
+    S.settings.budgets = S.settings.budgets||[];
+    const i = el.dataset.i;
+    if(i !== '' && S.settings.budgets[Number(i)]) Object.assign(S.settings.budgets[Number(i)], {cat, a});
+    else {
+      const ex = S.settings.budgets.find(b=>b.cat===cat);
+      if(ex) ex.a = a;
+      else S.settings.budgets.push({cat, a});
+    }
+    touch('settings'); openBudgets();
+    toast('🧾 '+cat+' üçün '+fmtMoney(a)+' ayrıldı', true);
+  },
   exportData, importData,
   doImport(){
     try{

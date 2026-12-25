@@ -1,5 +1,5 @@
 // Həyat OS — offline keş (service worker)
-const CACHE = 'heyatos-v27';
+const CACHE = 'heyatos-v28';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png', './fonts.css',
   './fonts/rubik-400-latin-ext.woff2', './fonts/rubik-400-latin.woff2', './fonts/rubik-500-latin-ext.woff2', './fonts/rubik-500-latin.woff2', './fonts/rubik-600-latin-ext.woff2', './fonts/rubik-600-latin.woff2', './fonts/rubik-700-latin-ext.woff2', './fonts/rubik-700-latin.woff2', './fonts/unbounded-500-latin-ext.woff2', './fonts/unbounded-500-latin.woff2', './fonts/unbounded-700-latin-ext.woff2', './fonts/unbounded-700-latin.woff2'];
 
