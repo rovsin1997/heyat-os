@@ -276,6 +276,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 .setrow:last-child{border-bottom:none}
 .ex-set{display:flex;gap:8px;align-items:center;margin-top:6px}
 .ex-set input{width:70px;text-align:center;padding:7px 4px}
+.ex-set.drop{margin-left:22px}
 .pr-flag{color:var(--gold);font-size:11px;font-weight:700}
 .offline-dot{width:7px;height:7px;border-radius:99px;background:var(--red);display:inline-block;margin-right:4px}
 .online-dot{width:7px;height:7px;border-radius:99px;background:var(--teal);display:inline-block;margin-right:4px}
@@ -345,7 +346,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '32';
+const APP_VER = '33';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -1473,6 +1474,21 @@ function allExNames(){
       if(w) for(const e of (w.ex||[])) if(e.name) set.add(e.name); } }
   return Array.from(set).sort().slice(0,50);
 }
+function setsStr(sets){
+  const out = [];
+  for(const s of (sets||[])){
+    const piece = s.r+'×'+(s.w||0)+'kq';
+    if(s.drop && out.length) out[out.length-1] += ' ↘' + piece;
+    else out.push(piece);
+  }
+  return out.join('  ·  ');
+}
+function allGyms(){
+  const set = new Set();
+  for(const ym of Object.keys(S.logs)){ const days = S.logs[ym].days||{};
+    for(const d of Object.keys(days)){ const w = days[d].workout; if(w && w.gym) set.add(w.gym); } }
+  return Array.from(set).slice(0,15);
+}
 function lastExInfo(name, beforeDate){
   name = (name||'').toLowerCase().trim(); if(!name) return null;
   let best = null;
@@ -1485,7 +1501,7 @@ function lastExInfo(name, beforeDate){
         if(!best || d > best.date){
           const maxW = Math.max(...(e.sets||[]).map(s=>Number(s.w)||0), 0);
           const reps = (e.sets||[]).reduce((s,x)=>s+(Number(x.r)||0), 0);
-          best = {date:d, maxW, reps, setsStr:(e.sets||[]).map(s=>s.r+'×'+(s.w||0)+'kq').join(' · ')};
+          best = {date:d, maxW, reps, setsStr: setsStr(e.sets)};
         }
       }
     }}
@@ -2137,11 +2153,11 @@ function vJournal(){
   html += '<button class="btn ghost sm" style="width:100%;margin-top:10px" data-act="addFood">+ Yemək əlavə et</button></div>';
 
   // Workout
-  html += '<div class="card"><h3>🏋️ İdman '+(day.workout?'<span class="r">✓ '+fmtMin(day.workout.dur)+'</span>':'')+'</h3>';
+  html += '<div class="card"><h3>🏋️ İdman '+(day.workout?'<span class="r">✓ '+fmtMin(day.workout.dur)+(day.workout.gym?' · 📍'+esc(day.workout.gym):'')+'</span>':'')+'</h3>';
   if(day.workout){
     html += (day.workout.ex||[]).map((ex,xi) =>
       '<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:13.5px;flex:1" data-act="editEx" data-i="'+xi+'">'+esc(ex.name)+' <span style="color:var(--faint);font-weight:400;font-size:11px">✎</span></b>'+(isPR(ex)?'<span class="pr-flag">🏅 PR</span>':'')+'<button class="fx" data-act="delEx" data-i="'+xi+'">✕</button></div>'+
-      '<div style="font-size:12.5px;color:var(--muted);margin-top:3px" data-act="editEx" data-i="'+xi+'">'+(ex.sets||[]).map(s=>s.r+'×'+(s.w||0)+'kq').join('  ·  ')+'</div></div>').join('');
+      '<div style="font-size:12.5px;color:var(--muted);margin-top:3px" data-act="editEx" data-i="'+xi+'">'+setsStr(ex.sets)+'</div></div>').join('');
     html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" style="flex:1" data-act="addExercise">+ Hərəkət</button><button class="btn ghost sm" data-act="editWorkoutDur">⏱</button><button class="btn danger sm" data-act="delWorkout">Sil</button></div>';
   } else {
     html += '<div class="empty">Bu gün məşq qeydi yoxdur</div><button class="btn teal sm" style="width:100%" data-act="startWorkout">🏋️ Məşqi qeyd et</button>';
@@ -2260,13 +2276,14 @@ function incomeForm(){
 function exerciseForm(exIndex){
   const dayE = getDay(journalDate) || {};
   const exE = (exIndex!=null && dayE.workout && dayE.workout.ex[exIndex]) ? dayE.workout.ex[exIndex] : null;
-  const setRow = s => '<div class="ex-set"><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric" value="'+(s?s.r:'')+'"><span style="color:var(--faint)">×</span><input type="text" placeholder="kq" class="xf-w" inputmode="decimal" value="'+(s?(s.w||''):'')+'"></div>';
+  const setRow = s => '<div class="ex-set'+(s&&s.drop?' drop':'')+'"'+(s&&s.drop?' data-drop="1"':'')+'>'+(s&&s.drop?'<span style="color:var(--gold);font-size:13px">↘</span>':'')+'<input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric" value="'+(s?s.r:'')+'"><span style="color:var(--faint)">×</span><input type="text" placeholder="kq" class="xf-w" inputmode="decimal" value="'+(s?(s.w||''):'')+'"></div>';
   const body = '<label>Hərəkətin adı *</label><input id="xf-name" maxlength="50" list="exnames" value="'+esc(exE?exE.name:'')+'" placeholder="Məs: Bench press">'+
     '<datalist id="exnames">'+allExNames().map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
     '<div id="xf-last" class="note-sm"></div>'+
     '<label>Setlər</label><div id="xf-sets">'+
     (exE && exE.sets && exE.sets.length ? exE.sets.map(setRow).join('') : setRow(null))+'</div>'+
-    '<button class="btn ghost sm" style="margin-top:8px" data-act="addSetRow">+ Set</button>'+
+    '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" style="flex:1" data-act="addSetRow">+ Set</button><button class="btn ghost sm" style="flex:1" data-act="addDropRow">↘ Dropset</button></div>'+
+    '<div class="note-sm">Dropset = çəkini düşürüb fasiləsiz davam: 10×60 ↘8×40 ↘6×20. ↘ sətri üstündəki setə bağlanır.</div>'+
     (exE?'':'<div class="note-sm" style="margin-top:6px">Sıfır və ya boş təkrarlı setlər nəzərə alınmır.</div>');
   openModal(exE?'Hərəkəti redaktə et':'Hərəkət əlavə et', body,
     (exE?'<button class="btn danger sm" data-act="delExModal" data-i="'+exIndex+'">Sil</button>':'')+
@@ -2274,6 +2291,8 @@ function exerciseForm(exIndex){
 }
 function workoutStartForm(){
   const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wf-dur" min="0" value="60" inputmode="numeric">'+
+    '<label>📍 Zal (istəyə bağlı)</label><input id="wf-gym" maxlength="40" list="gymnames" placeholder="Məs: Fitness City" value="'+esc(allGyms()[0]||'')+'">'+
+    '<datalist id="gymnames">'+allGyms().map(g=>'<option value="'+esc(g)+'">').join('')+'</datalist>'+
     '<div class="note-sm">Sonra hərəkətləri bir-bir əlavə edə bilərsən.</div>';
   openModal('Məşqi qeyd et', body, '<button class="btn teal" data-act="saveWorkout">Başla</button>');
 }
@@ -2684,7 +2703,7 @@ const ACTIONS = {
   startWorkout(){ workoutStartForm(); },
   saveWorkout(){
     const day = getDay(journalDate, true);
-    day.workout = {dur: Number($('#wf-dur').value)||60, ex:[]};
+    day.workout = {dur: Number($('#wf-dur').value)||60, gym: $('#wf-gym').value.trim(), ex:[]};
     S.profile.counters.workouts++;
     journalXP(journalDate,'workout');
     gainXP(8,'Məşq qeyd edildi 🏋️');
@@ -2697,6 +2716,15 @@ const ACTIONS = {
     touch(dayKey(journalDate)); touch('profile'); render();
   },
   addExercise(){ exerciseForm(); },
+  addDropRow(){
+    const wEl = $('#xf-sets');
+    if(!wEl.querySelector('.ex-set')){ toast('Əvvəl adi set əlavə et', false); return; }
+    const div = document.createElement('div');
+    div.className = 'ex-set drop';
+    div.dataset.drop = '1';
+    div.innerHTML = '<span style="color:var(--gold);font-size:13px">↘</span><input type="number" min="0" placeholder="təkrar" class="xf-r" inputmode="numeric"><span style="color:var(--faint)">×</span><input type="text" placeholder="kq" class="xf-w" inputmode="decimal">';
+    wEl.appendChild(div);
+  },
   addSetRow(){
     const w = $('#xf-sets');
     const div = document.createElement('div');
@@ -2711,8 +2739,9 @@ const ACTIONS = {
     document.querySelectorAll('#xf-sets .ex-set').forEach(row=>{
       const r = Number(row.querySelector('.xf-r').value)||0;
       const w = numv(row.querySelector('.xf-w').value);
-      if(r>0) sets.push({r,w});
+      if(r>0) sets.push(row.dataset.drop ? {r, w, drop:true} : {r, w});
     });
+    while(sets.length && sets[0].drop) delete sets[0].drop;
     if(!sets.length){ toast('Ən azı bir set daxil et', false); return; }
     const day = getDay(journalDate, true);
     if(!day.workout) day.workout = {dur:60, ex:[]};
@@ -2953,12 +2982,14 @@ const ACTIONS = {
   },
   editWorkoutDur(){
     const day = getDay(journalDate, true);
-    const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wd-dur" min="0" value="'+((day.workout&&day.workout.dur)||60)+'" inputmode="numeric">';
-    openModal('⏱ Müddəti dəyiş', body, '<button class="btn" data-act="saveWorkoutDur">Yadda saxla</button>');
+    const body = '<label>Məşq müddəti (dəq)</label><input type="number" id="wd-dur" min="0" value="'+((day.workout&&day.workout.dur)||60)+'" inputmode="numeric">'+
+      '<label>📍 Zal</label><input id="wd-gym" maxlength="40" list="gymnames2" value="'+esc((day.workout&&day.workout.gym)||'')+'" placeholder="Məs: Fitness City">'+
+      '<datalist id="gymnames2">'+allGyms().map(g=>'<option value="'+esc(g)+'">').join('')+'</datalist>';
+    openModal('⏱ Məşq məlumatları', body, '<button class="btn" data-act="saveWorkoutDur">Yadda saxla</button>');
   },
   saveWorkoutDur(){
     const day = getDay(journalDate, true);
-    if(day.workout){ day.workout.dur = Number($('#wd-dur').value)||0; touch(dayKey(journalDate)); }
+    if(day.workout){ day.workout.dur = Number($('#wd-dur').value)||0; day.workout.gym = $('#wd-gym').value.trim(); touch(dayKey(journalDate)); }
     closeModal(); render();
   },
   dlIcs(el){
