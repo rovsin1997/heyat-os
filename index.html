@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '28';
+const APP_VER = '29';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -1116,7 +1116,7 @@ function budgetBarsHTML(){
 function openBudgets(){
   const ym = todayStr().slice(0,7);
   const bs = S.settings.budgets||[];
-  let body = '<div class="note-sm" style="margin-bottom:10px">Hər ay kateqoriyalara pul ayır — xərc yazdıqca qalıq avtomatik azalır. Yeni ayda sayğac sıfırdan başlayır.</div>';
+  let body = '<div class="note-sm" style="margin-bottom:10px">Hər ay kateqoriyalara pul ayır — xərc yazdıqca qalıq azalır. <b>Zərfdə pul çatmırsa, xərc yazılmır</b> — əvvəlcə büdcəni artırmalısan. Yeni ayda sayğac sıfırdan başlayır.</div>';
   if(bs.length){
     body += bs.map((b,i)=>{
       const sp = budgetSpent(b.cat, ym);
@@ -2577,6 +2577,21 @@ const ACTIONS = {
     const a = numv($('#ef-a').value);
     if(!a || a<=0){ toast('Məbləği daxil et', false); return; }
     const cat = $('#ef-c').value;
+    const jm = journalDate.slice(0,7);
+    const bgt0 = (S.settings.budgets||[]).find(b=>b.cat===cat);
+    if(bgt0){
+      const remB = Math.round((bgt0.a - budgetSpent(cat, jm))*100)/100;
+      if(a > remB){
+        closeModal();
+        openModalRaw('🚫 Büdcə kifayət etmir',
+          '<div style="text-align:center;padding:6px 0"><div style="font-size:38px">🧾</div>'+
+          '<div style="font-weight:600;font-size:15px;margin-top:8px;color:var(--red)">'+esc(cat)+' büdcəsində bu xərc üçün pul yoxdur</div>'+
+          '<div style="margin-top:10px;font-size:13.5px">Xərc: <b>'+fmtMoney(a)+'</b> · Zərfdə qalıb: <b style="color:'+(remB>0?'var(--gold)':'var(--red)')+'">'+fmtMoney(Math.max(remB,0))+'</b></div>'+
+          '<div class="note-sm" style="margin-top:8px">Xərci yazmaq üçün əvvəlcə büdcəni artır və ya başqa kateqoriya seç. İntizam budur, qaqa 💪</div></div>',
+          '<button class="btn ghost" data-act="closeModal">Bağla</button><button class="btn" data-act="openBudgets">🧾 Büdcəni artır</button>');
+        return;
+      }
+    }
     const day = getDay(journalDate, true);
     day.exp.push({id:uid(), a, c:cat, n:$('#ef-n').value.trim(), t:Date.now()});
     const bgt = (S.settings.budgets||[]).find(b=>b.cat===cat);
