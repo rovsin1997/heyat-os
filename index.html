@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '30';
+const APP_VER = '31';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -1237,7 +1237,55 @@ function donutSVG(slices, centerTop, centerSub){
     '<text x="80" y="94" text-anchor="middle" style="font-size:9.5px;fill:var(--faint);font-family:Rubik,sans-serif">'+esc(centerSub)+'</text></svg>';
 }
 let finMonth = todayStr().slice(0,7);
+let finMode = 'month';
+let finDay = todayStr();
+function finDayHTML(){
+  const d = finDay;
+  const day = getDay(d) || {exp:[], inc:[]};
+  const exp = day.exp||[], inc = day.inc||[];
+  const spend = Math.round(exp.reduce((s,e)=>s+(Number(e.a)||0),0)*100)/100;
+  const income = Math.round(inc.reduce((s,e)=>s+(Number(e.a)||0),0)*100)/100;
+  const net = Math.round((income-spend)*100)/100;
+  const isT = d === todayStr();
+  let b = '<div class="daynav" style="margin:0 0 8px">'+
+    '<button class="iconbtn" data-act="finDayPrev">‹</button>'+
+    '<div class="dn-t">'+(isT?'Bu gün':fmtShort(d))+'<span>'+fmtDate(d)+'</span></div>'+
+    (isT?'<div class="iconbtn" style="opacity:.25;pointer-events:none">›</div>':'<button class="iconbtn" data-act="finDayNext">›</button>')+
+  '</div>';
+  if(!exp.length && !inc.length){
+    return b + '<div class="empty" style="padding:28px 0">Bu gündə maliyyə əməliyyatı yoxdur</div>';
+  }
+  b += '<div class="fs-hero"><div class="fh-b" style="color:'+(net>=0?'var(--teal)':'var(--red)')+'">'+(net>0?'+':'')+fmtMoney(net)+'</div><div class="fh-s">günün yekunu (gəlir − xərc)</div></div>';
+  b += '<div class="row3">'+
+    tile('📈 Gəlir', fmtMoney(income), '', income>0?'good':'')+
+    tile('📉 Xərc', fmtMoney(spend), '', '')+
+    tile('🧾 Əməliyyat', exp.length+inc.length, '', '')+
+  '</div>';
+  const catT = {};
+  for(const e of exp){ const c = e.c||'Digər'; catT[c] = (catT[c]||0)+(Number(e.a)||0); }
+  const cats = Object.entries(catT).sort((x,y)=>y[1]-x[1]);
+  const slices = [];
+  cats.slice(0,5).forEach((c,i)=>slices.push({l:c[0], v:c[1], ci:i+1}));
+  const rest = cats.slice(5).reduce((s,c)=>s+c[1],0);
+  if(rest>0) slices.push({l:'Digər (qalan)', v:rest, ci:6});
+  if(slices.length){
+    b += '<div class="fs-sec">Günün xərcləri — kateqoriyalar</div>'+
+      '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+donutSVG(slices, fmtMoney(spend), 'günün xərci')+
+      '<div style="flex:1;min-width:150px">'+slices.map(x=>'<div class="leg"><i style="background:var(--c'+x.ci+')"></i><span>'+esc(x.l)+'</span><span class="lv">'+fmtMoney(x.v)+'</span><span class="lp">'+Math.round(x.v/spend*100)+'%</span></div>').join('')+'</div></div>';
+  }
+  b += '<div class="fs-sec">Günün əməliyyatları</div>';
+  b += inc.map(e=>'<div class="frow"><span>💵</span><div style="min-width:0"><div>'+esc(e.c||'Gəlir')+'</div>'+(e.n?'<div style="font-size:11px;color:var(--faint)">'+esc(e.n)+'</div>':'')+'</div><span class="fa pos">+'+fmtMoney(e.a)+'</span></div>').join('');
+  b += exp.map(e=>'<div class="frow"><span>💸</span><div style="min-width:0"><div>'+esc(e.c||'Digər')+'</div>'+(e.n?'<div style="font-size:11px;color:var(--faint)">'+esc(e.n)+'</div>':'')+'</div><span class="fa neg">−'+fmtMoney(e.a)+'</span></div>').join('');
+  return b;
+}
 function openFinStats(){
+  const segH = '<div class="seg" style="margin-bottom:10px">'+
+    '<button type="button" data-act="finModeDay" class="'+(finMode==='day'?'on':'')+'">Gün</button>'+
+    '<button type="button" data-act="finModeMonth" class="'+(finMode==='month'?'on':'')+'">Ay</button></div>';
+  if(finMode === 'day'){
+    openModalRaw('💰 Maliyyə statistikası', segH + finDayHTML());
+    return;
+  }
   const today = todayStr();
   const ym = finMonth;
   const isCurM = ym === today.slice(0,7);
@@ -1300,7 +1348,7 @@ function openFinStats(){
     '<div class="dn-t">'+MONTHS[fmm-1]+' '+fy+'<span>'+(isCurM?'cari ay':'arxiv')+'</span></div>'+
     (isCurM?'<div class="iconbtn" style="opacity:.25;pointer-events:none">›</div>':'<button class="iconbtn" data-act="finNext">›</button>')+
   '</div>';
-  let body = navH;
+  let body = segH + navH;
   if(isCurM){
     body += '<div class="fs-hero">'+
       '<div class="fh-b" style="color:'+(bal!=null&&bal<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+(bal!=null?fmtMoney(bal):'—')+'</div>'+
@@ -1359,7 +1407,7 @@ function openFinStats(){
         : '<div class="note-sm" style="color:var(--red)">Planlı xərclər balansı üstələyir — sərbəst pul yoxdur. Qənaət vaxtıdır! 💪</div>';
     }
   }
-  if(!allExp.length && !m.inc) body = navH + '<div class="empty" style="padding:30px 0">'+MONTHS[fmm-1]+' '+fy+' üçün maliyyə qeydi yoxdur.</div>';
+  if(!allExp.length && !m.inc) body = segH + navH + '<div class="empty" style="padding:30px 0">'+MONTHS[fmm-1]+' '+fy+' üçün maliyyə qeydi yoxdur.</div>';
   openModalRaw('💰 Maliyyə statistikası', body);
 }
 
@@ -2856,7 +2904,11 @@ const ACTIONS = {
   },
   openCal(){ calMonth = (route==='tasks'?taskDate:todayStr()).slice(0,7); route='cal'; render(); },
   openUpcoming(){ openUpcoming(); },
-  openFinStats(){ finMonth = todayStr().slice(0,7); openFinStats(); },
+  openFinStats(){ finMode = 'month'; finMonth = todayStr().slice(0,7); finDay = todayStr(); openFinStats(); },
+  finModeDay(){ finMode = 'day'; finDay = todayStr(); openFinStats(); },
+  finModeMonth(){ finMode = 'month'; openFinStats(); },
+  finDayPrev(){ finDay = addDays(finDay,-1); ensureMonth(finDay.slice(0,7)); openFinStats(); },
+  finDayNext(){ if(finDay < todayStr()){ finDay = addDays(finDay,1); openFinStats(); } },
   finPrev(){ const [y,m2] = finMonth.split('-').map(Number); const d = new Date(y, m2-2, 1); finMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); ensureMonth(finMonth); openFinStats(); },
   finNext(){ const cur = todayStr().slice(0,7); if(finMonth >= cur) return; const [y,m2] = finMonth.split('-').map(Number); const d = new Date(y, m2, 1); finMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); openFinStats(); },
   openJCal(){ jcalMonth = journalDate.slice(0,7); jcalSel = journalDate; ensureMonth(jcalMonth); openJCal(); },
