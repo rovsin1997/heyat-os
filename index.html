@@ -345,7 +345,7 @@ table.cmp th{font-size:11px;color:var(--muted);font-weight:600}
 
 <script>
 'use strict';
-const APP_VER = '29';
+const APP_VER = '30';
 /* =================================================================
    HƏYAT OS — şəxsi həyat idarəetmə sistemi (Life RPG)
    ================================================================= */
@@ -1102,8 +1102,8 @@ function budgetSpent(cat, ym){
   for(const d of Object.keys(days)) for(const e of (days[d].exp||[])) if((e.c||'Digər')===cat) s += Number(e.a)||0;
   return Math.round(s*100)/100;
 }
-function budgetBarsHTML(){
-  const ym = todayStr().slice(0,7);
+function budgetBarsHTML(ymParam){
+  const ym = ymParam || todayStr().slice(0,7);
   const bs = S.settings.budgets||[];
   return bs.map(b=>{
     const sp = budgetSpent(b.cat, ym);
@@ -1236,9 +1236,12 @@ function donutSVG(slices, centerTop, centerSub){
     '<text x="80" y="77" text-anchor="middle" style="font-size:14px;font-weight:700;fill:var(--text);font-family:Unbounded,Rubik,sans-serif">'+esc(centerTop)+'</text>'+
     '<text x="80" y="94" text-anchor="middle" style="font-size:9.5px;fill:var(--faint);font-family:Rubik,sans-serif">'+esc(centerSub)+'</text></svg>';
 }
+let finMonth = todayStr().slice(0,7);
 function openFinStats(){
   const today = todayStr();
-  const ym = today.slice(0,7);
+  const ym = finMonth;
+  const isCurM = ym === today.slice(0,7);
+  const [fy, fmm] = ym.split('-').map(Number);
   const m = monthAgg2(ym);
   const bal = hasFinance() ? computedBalance() : null;
   const days = (S.logs[ym]&&S.logs[ym].days)||{};
@@ -1292,38 +1295,55 @@ function openFinStats(){
   const saving = Math.round((m.inc-m.exp)*100)/100;
   const plan30 = plannedNext30Total();
 
-  let body = '<div class="fs-hero">'+
-    '<div class="fh-b" style="color:'+(bal!=null&&bal<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+(bal!=null?fmtMoney(bal):'—')+'</div>'+
-    '<div class="fh-s">cari balans · '+MONTHS[parseD(today).getMonth()]+'</div></div>';
+  const navH = '<div class="daynav" style="margin:0 0 8px">'+
+    '<button class="iconbtn" data-act="finPrev">‹</button>'+
+    '<div class="dn-t">'+MONTHS[fmm-1]+' '+fy+'<span>'+(isCurM?'cari ay':'arxiv')+'</span></div>'+
+    (isCurM?'<div class="iconbtn" style="opacity:.25;pointer-events:none">›</div>':'<button class="iconbtn" data-act="finNext">›</button>')+
+  '</div>';
+  let body = navH;
+  if(isCurM){
+    body += '<div class="fs-hero">'+
+      '<div class="fh-b" style="color:'+(bal!=null&&bal<=(S.settings.lowBalance!=null?S.settings.lowBalance:50)?'var(--red)':'var(--teal)')+'">'+(bal!=null?fmtMoney(bal):'—')+'</div>'+
+      '<div class="fh-s">cari balans</div></div>';
+  } else {
+    const net = Math.round((m.inc - m.exp)*100)/100;
+    body += '<div class="fs-hero">'+
+      '<div class="fh-b" style="color:'+(net>=0?'var(--teal)':'var(--red)')+'">'+(net>0?'+':'')+fmtMoney(net)+'</div>'+
+      '<div class="fh-s">ayın qənaəti (gəlir − xərc)</div></div>';
+  }
   body += '<div class="row3">'+
     tile('📈 Gəlir', fmtMoney(m.inc), 'bu ay', m.inc>0?'good':'')+
     tile('📉 Xərc', fmtMoney(m.exp), 'bu ay', '')+
     tile('💎 Qənaət', fmtMoney(saving), saving>=0?'artıda':'mənfidə', saving>=0?'good':'warn')+
   '</div>';
   if(slices.length){
-    body += '<div class="fs-sec">Xərclər hara gedir — '+MONTHS[parseD(today).getMonth()]+'</div>'+
+    body += '<div class="fs-sec">Xərclər hara gedir — '+MONTHS[fmm-1]+'</div>'+
       '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+donutSVG(slices, fmtMoney(totalExp), 'cəmi xərc')+
       '<div style="flex:1;min-width:150px">'+slices.map(x=>'<div class="leg"><i style="background:var(--c'+x.ci+')"></i><span>'+esc(x.l)+'</span><span class="lv">'+fmtMoney(x.v)+'</span><span class="lp">'+Math.round(x.v/totalExp*100)+'%</span></div>').join('')+'</div></div>';
   }
   if(incSlices.length){
-    body += '<div class="fs-sec">Gəlir haradan gəlir — '+MONTHS[parseD(today).getMonth()]+'</div>'+
+    body += '<div class="fs-sec">Gəlir haradan gəlir — '+MONTHS[fmm-1]+'</div>'+
       '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+donutSVG(incSlices, fmtMoney(totalInc), 'cəmi gəlir')+
       '<div style="flex:1;min-width:150px">'+incSlices.map(x=>'<div class="leg"><i style="background:var(--c'+x.ci+')"></i><span>'+esc(x.l)+'</span><span class="lv">'+fmtMoney(x.v)+'</span><span class="lp">'+Math.round(x.v/totalInc*100)+'%</span></div>').join('')+'</div></div>';
   }
   if((S.settings.budgets||[]).length){
-    body += '<div class="fs-sec">🧾 Aylıq büdcələr — '+MONTHS[parseD(today).getMonth()]+'</div>'+budgetBarsHTML();
+    body += '<div class="fs-sec">🧾 Aylıq büdcələr — '+MONTHS[fmm-1]+'</div>'+budgetBarsHTML(ym);
   }
   body += '<div class="fs-sec">Gəlir və xərc — son 6 ay</div>'+
     '<div style="display:flex;gap:16px;margin-bottom:4px"><span class="leg" style="padding:0"><i style="background:var(--teal)"></i>Gəlir</span><span class="leg" style="padding:0"><i style="background:var(--red)"></i>Xərc</span></div>'+
     '<div class="chart-wrap">'+gb+'</div>';
-  body += '<div class="fs-sec">Gündəlik xərc — son 30 gün</div>'+
-    svgLine(spendVals, days30.map(d=>String(parseD(d).getDate())), {color:'var(--bar)', fmt:v=>v+'₼'})+
-    '<div class="note-sm">30 günün cəmi: <b>'+fmtMoney(sum30)+'</b> · gündəlik orta: <b>'+fmtMoney(avg30)+'</b>'+(maxD?' · ən bahalı gün: <b>'+fmtShort(maxD)+'</b> ('+fmtMoney(maxV)+')':'')+'</div>';
+  if(isCurM){
+    body += '<div class="fs-sec">Gündəlik xərc — son 30 gün</div>'+
+      svgLine(spendVals, days30.map(d=>String(parseD(d).getDate())), {color:'var(--bar)', fmt:v=>v+'₼'})+
+      '<div class="note-sm">30 günün cəmi: <b>'+fmtMoney(sum30)+'</b> · gündəlik orta: <b>'+fmtMoney(avg30)+'</b>'+(maxD?' · ən bahalı gün: <b>'+fmtShort(maxD)+'</b> ('+fmtMoney(maxV)+')':'')+'</div>';
+  } else if(maxD){
+    body += '<div class="note-sm" style="margin-top:4px">Ayın ən bahalı günü: <b>'+fmtShort(maxD)+'</b> ('+fmtMoney(maxV)+')</div>';
+  }
   if(top.length){
     body += '<div class="fs-sec">Ayın ən böyük xərcləri</div>'+
       top.map((x,i)=>'<div class="frow"><span>'+(i===0?'🥇':i===1?'🥈':i===2?'🥉':'💸')+'</span><div style="min-width:0"><div>'+esc(x.c)+(x.n?' — '+esc(x.n):'')+'</div><div style="font-size:11px;color:var(--faint)">'+fmtShort(x.d)+'</div></div><span class="fa neg">'+fmtMoney(x.a)+'</span></div>').join('');
   }
-  if(bal!=null || plan30>0){
+  if(isCurM && (bal!=null || plan30>0)){
     const freeS = bal!=null ? Math.round((bal - plan30)*100)/100 : null;
     const cover = (bal!=null && plan30>0) ? clamp(bal/plan30*100, 0, 100) : 100;
     body += '<div class="fs-sec">Qarşıdakı 30 gün — plan və sərbəst pul</div>';
@@ -1339,7 +1359,7 @@ function openFinStats(){
         : '<div class="note-sm" style="color:var(--red)">Planlı xərclər balansı üstələyir — sərbəst pul yoxdur. Qənaət vaxtıdır! 💪</div>';
     }
   }
-  if(!allExp.length && !m.inc) body = '<div class="empty" style="padding:30px 0">Hələ maliyyə qeydi yoxdur.<br>Jurnalda xərc və gəlir yaz — bura dolacaq. 📊</div>';
+  if(!allExp.length && !m.inc) body = navH + '<div class="empty" style="padding:30px 0">'+MONTHS[fmm-1]+' '+fy+' üçün maliyyə qeydi yoxdur.</div>';
   openModalRaw('💰 Maliyyə statistikası', body);
 }
 
@@ -2836,7 +2856,9 @@ const ACTIONS = {
   },
   openCal(){ calMonth = (route==='tasks'?taskDate:todayStr()).slice(0,7); route='cal'; render(); },
   openUpcoming(){ openUpcoming(); },
-  openFinStats(){ openFinStats(); },
+  openFinStats(){ finMonth = todayStr().slice(0,7); openFinStats(); },
+  finPrev(){ const [y,m2] = finMonth.split('-').map(Number); const d = new Date(y, m2-2, 1); finMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); ensureMonth(finMonth); openFinStats(); },
+  finNext(){ const cur = todayStr().slice(0,7); if(finMonth >= cur) return; const [y,m2] = finMonth.split('-').map(Number); const d = new Date(y, m2, 1); finMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); openFinStats(); },
   openJCal(){ jcalMonth = journalDate.slice(0,7); jcalSel = journalDate; ensureMonth(jcalMonth); openJCal(); },
   jcalPrev(){ const [y,m]=jcalMonth.split('-').map(Number); const d=new Date(y,m-2,1); jcalMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); jcalSel=null; ensureMonth(jcalMonth).then(()=>{ if($('#modal-root').classList.contains('open')) openJCal(); }); openJCal(); },
   jcalNext(){ const [y,m]=jcalMonth.split('-').map(Number); const d=new Date(y,m,1); jcalMonth=d.getFullYear()+'-'+pad(d.getMonth()+1); jcalSel=null; ensureMonth(jcalMonth).then(()=>{ if($('#modal-root').classList.contains('open')) openJCal(); }); openJCal(); },
